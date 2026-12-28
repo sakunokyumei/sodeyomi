@@ -48,6 +48,7 @@ class Audience:
     """One instance per stream. No message text, disk writes or remote calls."""
 
     def __init__(self):
+        self.completed = self.interrupted = 0
         self._bins = {}
         self._seconds = {}
         self._began = None
@@ -75,15 +76,25 @@ class Audience:
         if self._pending:
             start, kind, votes = self._pending
             if now >= start + 20:
+                self.completed += 1
                 if len(votes) >= 3:
                     self._votes[kind].append(sum(votes.values()) / len(votes))
                 self._pending = None
 
+    def disconnect(self):
+        """Invalidate incomplete traffic history while preserving settled votes."""
+        self.cancel()
+        self._bins.clear()
+        self._seconds.clear()
+        self._began = self._start = self._minute = self.prediction = None
+
     def cancel(self):
+        self.interrupted += int(self._pending is not None)
         self._pending = None
 
     def performed(self, now, kind):
         self._advance(now)
+        self.cancel()
         self._pending = (now, kind, {}) if kind in KINDS else None
 
     def observe(self, now, viewer, reaction="", *, timestamp=None):
@@ -95,7 +106,7 @@ class Audience:
         minute = int(at // 60)
         if minute >= self._minute - 60:
             self._bins[minute] = min(10**9, self._bins.get(minute, 0) + 1)
-        if self._pending and viewer:
+        if self._pending and viewer is not None:
             start, _, votes = self._pending
             if (
                 at >= start

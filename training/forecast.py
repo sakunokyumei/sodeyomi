@@ -17,7 +17,18 @@ def samples(directory):
     splits = [[], [], []]
     counts = [0] * 3
     hosts = [set() for _ in splits]
-    for path in sorted(directory.glob("*.parquet")):
+    try:
+        from .download import DIGESTS
+    except ImportError:
+        from download import DIGESTS
+    paths = [directory / f"train-{i:05d}-of-00003.parquet" for i in range(len(DIGESTS))]
+    if set(directory.glob("*.parquet")) != set(paths):
+        raise ValueError("expected exactly the three published shards")
+    for path, digest in zip(paths, DIGESTS):
+        with path.open("rb") as f:
+            if hashlib.file_digest(f, "sha256").hexdigest() != digest:
+                raise ValueError(f"unexpected data in {path.name}")
+    for path in paths:
         table = pq.read_table(path, columns=["timestamps", "streamer_id"])
         for times, host in zip(*table.columns):
             key = host.as_py()
@@ -34,6 +45,11 @@ def samples(directory):
             hosts[i].add(key)
             splits[i].append(np.lib.stride_tricks.sliding_window_view(bins, 61))
     for i, split in enumerate(splits):
+        if not split:
+            raise ValueError(f"empty split {i}")
+        expected = [(427, 1143, 195760), (70, 191, 34603), (53, 107, 15667)]
+        if (len(hosts[i]), len(split), sum(map(len, split))) != expected[i]:
+            raise ValueError(f"unexpected counts in split {i}")
         print(
             i,
             "hosts",
@@ -88,7 +104,8 @@ def main():
     opt = torch.optim.AdamW(model.parameters(), lr=0.004)
     best = float("inf")
     for epoch in range(8):
-        for batch in train[torch.randperm(len(train))].split(512):
+        for indices in torch.randperm(len(train)).split(512):
+            batch = train[indices]
             loss = (model(batch[:, :-1]) - batch[:, -1]).abs().mean()
             opt.zero_grad()
             loss.backward()

@@ -1,4 +1,4 @@
-# SodeYomi 0.5.0 — model card
+# SodeYomi 0.5.1 — model card
 
 ## Audience forecast (unchanged since 0.4.1)
 
@@ -49,3 +49,7 @@ The chat ranker uses 219 pairwise comparisons from original synthetic preference
 A separate synthetic validation file contains 30 snapshots. For each reply score band with at least three observations, confidence is (agreements + 1) / (replies + 2). It is unavailable outside supported bands. The small sample and different band sizes can yield non-monotonic estimates. Validation yielded 24 replies across three supported bands. On 27 additional synthetic snapshots from five disjoint simulated stream IDs and 15 explicit topic names absent from training and validation, 26 choices agreed, one was deferred, and none disagreed. The Brier score of 0.01121 covers only 22 replies. No estimates for wait or review were included. Three other snapshots with seen topics are regression fixtures, including a zoo example used to improve the vocabulary. These tests use authored examples, not independent audience evidence.
 
 Reproduce with `python training/train.py --check`, `python training/slates.py --check` and `python -m sodeyomi.replay training/unseen.jsonl`. Personal training should use a fresh disjoint validation set. See GUIDE.md for input fields, limitations and privacy.
+
+## 0.5.1 runtime notes
+
+The shipped coefficients are unchanged. A transport interruption clears the traffic history and cancels the active feedback window. The technical-report bonus fades linearly between 12 and 30 seconds. Reply metadata reports band and validation sample count alongside the package version. Medium, strong and priority bands have 12, 7 and 5 examples respectively. These small synthetic samples do not establish reliability on live streams. Personal training invalidates the calibration table when coefficients change. The forecast trainer verifies shard digests and split counts before fitting.

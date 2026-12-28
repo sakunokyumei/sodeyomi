@@ -2,11 +2,48 @@
 
 import argparse
 import json
+import socket
+from time import monotonic
+from threading import BoundedSemaphore
 from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
 
 from .__main__ import dispatch
+
+
+class LocalServer(ThreadingHTTPServer):
+    """Bound in-flight decisions and reject excess work without queueing stale frames."""
+    def __init__(self, *args, **kwargs):
+        self.slots = BoundedSemaphore(8)
+        super().__init__(*args, **kwargs)
+
+    def process_request(self, request, client_address):
+        if not self.slots.acquire(blocking=False):
+            try:
+                request.sendall(b"HTTP/1.0 503 Busy\r\nContent-Length: 0\r\n\r\n")
+                # Draining queued bytes avoids a reset masking the 503 on Windows.
+                request.shutdown(socket.SHUT_WR)
+                deadline = monotonic() + 0.05
+                request.settimeout(0.01)
+                while monotonic() < deadline and request.recv(16384):
+                    pass
+            except OSError:
+                pass
+            finally:
+                self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except Exception:
+            self.slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.slots.release()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -77,7 +114,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=8766)
     args = parser.parse_args()
-    with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
+    with LocalServer(("127.0.0.1", args.port), Handler) as server:
         print(f"http://127.0.0.1:{server.server_port}/", flush=True)
         server.serve_forever()
 

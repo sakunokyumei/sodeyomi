@@ -1,10 +1,9 @@
-recursive-include training *.py *.jsonl *.txt
-recursive-include tests *.py
-include sdk/*.ts sdk/*.json sdk/*.mjs sdk/LICENSE
-recursive-include notebooks *.ipynb
-recursive-include benchmarks *.py
+include training/train.py training/evaluate.py training/forecast.py training/download.py training/slates.py
+include training/preferences.txt training/context.txt training/check.jsonl training/validation.jsonl training/unseen.jsonl training/known.jsonl
+include tests/test_policy.py tests/test_direction.py tests/test_session.py tests/test_language.py tests/test_prepared.py tests/test_audience.py tests/test_updates.py tests/check_dist.py
+include sdk/index.ts sdk/package.json sdk/package-lock.json sdk/test.mjs sdk/LICENSE
+include benchmarks/scenarios.py notebooks/train.ipynb benchmarks/replay.py benchmarks/forecast_eval.py
 include MODEL.md BENCHMARKS.md GUIDE.md
 include examples.jsonl demo.mjs
-
-include sdk/*.cs sdk/*.cpp
-include sodeyomi/demo.*
+include sdk/SodeYomiClient.cs sdk/SodeYomiClient.cpp
+include sodeyomi/demo.html sodeyomi/demo.css sodeyomi/demo.js

@@ -26,7 +26,7 @@ from sodeyomi.policy import (  # noqa: E402
 def preferences(paths):
     chat, beats, game = [], [], []
     for path in paths:
-        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        for n, line in enumerate(path.read_text(encoding="utf-8").split("\n"), 1):
             if not line.strip() or line.startswith("#"):
                 continue
             try:
@@ -95,6 +95,8 @@ def main():
         if target.read_text(encoding="utf-8") != text:
             raise SystemExit("weights out of date")
     else:
+        if target.read_text(encoding="utf-8") != text:
+            target.with_name("calibration.py").write_text("AGREEMENT = {}\nCOUNTS = {}\n", encoding="utf8")
         target.write_text(text, encoding="utf-8", newline="\n")
 
 

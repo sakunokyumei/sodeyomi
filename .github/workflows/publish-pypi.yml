@@ -76,8 +76,12 @@ jobs:
           sdist="sodeyomi-$VERSION.tar.gz"
           release_metadata="$RUNNER_TEMP/sodeyomi-release.json"
           python -m pip install build twine
-          if jq -e --arg wheel "$wheel" --arg sdist "$sdist" \
-            'any(.assets[]; .name == $wheel or .name == $sdist)' "$release_metadata" >/dev/null; then
+          count="$(jq --arg wheel "$wheel" --arg sdist "$sdist" '[.assets[] | select(.name == $wheel or .name == $sdist)] | length' "$release_metadata")"
+          if [[ "$count" == 1 ]]; then
+            echo "Attach both distributions or neither." >&2
+            exit 1
+          fi
+          if [[ "$count" == 2 ]]; then
             mkdir dist
             for filename in "$wheel" "$sdist"; do
               expected_digest="$(jq -er --arg filename "$filename" \
@@ -106,6 +110,7 @@ jobs:
               if (metadata["Name"], metadata["Version"]) != ("sodeyomi", version):
                   raise SystemExit(f"{path}: expected sodeyomi version {version}")
           PY
+          python tests/check_dist.py
           python -m twine check --strict "dist/$wheel" "dist/$sdist"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

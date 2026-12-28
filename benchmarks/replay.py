@@ -17,6 +17,7 @@ def main():
         "--source", type=Path, default=Path(__file__).resolve().parents[1],
         help="SodeYomi checkout or pure-Python wheel to measure",
     )
+    parser.add_argument("--mixed", action="store_true", help="compare diverse and repetitive live workloads")
     args = parser.parse_args()
     source = args.source.resolve()
     checkout = (source / "sodeyomi" / "__init__.py").is_file()
@@ -28,7 +29,7 @@ def main():
 
     if not Path(sodeyomi.__file__).is_relative_to(source):
         parser.error(f"SodeYomi was not loaded from {source}")
-    run(sodeyomi)
+    (mixed if args.mixed else run)(sodeyomi)
 
 
 def run(sodeyomi):
@@ -72,6 +73,33 @@ def run(sodeyomi):
             print(f"  prepared top4={prepared_hits}/100 matches={matches}/100 {stats(prepared_times)}")
             print(f"  preparation {stats(preparation_times)}")
             print(f"  preparation+selection {stats(first_pass_times)}")
+
+
+def mixed(sy):
+    rng = Random(477)
+    state = sy.State(topic="工房", continuing=True, related_terms=("魔法石",))
+    for count in (31, 32, 512):
+        for kind in ("repeat", "distinct", "long", "similarity"):
+            rows = []
+            for i in range(count):
+                stem = "".join(rng.choices("春夏秋冬風星川花月空雲夜雪鳥森", k=80 if kind == "long" else 7))
+                text = (f"第{i}回" if kind == "repeat" else stem) + "の配信はいつですか？"
+                rows.append(sy.Comment(text, similarity=.4 if kind == "similarity" else None))
+            target = count // 2
+            rows[target] = sy.Comment("魔法石の集め方を教えて？")
+            for name, fn in (("shortlist", lambda: sy.shortlist(rows, state)[0]),
+                             ("tick", lambda: sy.tick(state, sy.Timing(), rows).index),
+                             ("describe", lambda: sy.describe(state, sy.Timing(), rows).decision.index)):
+                times = []
+                for trial in range(21):
+                    start = perf_counter_ns()
+                    chosen = fn()
+                    elapsed = (perf_counter_ns() - start) / 1e6
+                    if chosen != target:
+                        raise ValueError(f"unexpected selection: {chosen}")
+                    if trial:
+                        times.append(elapsed)
+                print(count, kind, name, f"p50={median(times):.3f} p95={sorted(times)[18]:.3f} ms")
 
 
 if __name__ == "__main__":

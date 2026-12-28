@@ -10,22 +10,17 @@ from .policy import (
     _IRONY,
     _JOKE,
     _REACT,
-    _SKIP,
     CHAT,
     Candidate,
     Decision,
     State,
-    _eligible,
     _terms,
-    features,
-    ignored,
     normalize,
     rank,
     style_bonus,
-    topic_terms,
 )
 
-_LAUGH = re.compile(r"^(?:[w草笑😂🤣]+|lol+|kekw|ㅋㅋ+|哈哈+)[!。]*$")
+_LAUGH = re.compile(r"^(?:[w草笑😂🤣]+|lol+|kekw|ᄏᄏ+|哈哈+)[!。]*$")
 _CLAP = re.compile(r"^(?:[8👏❤♥️]+|gg|ナイス|やった)[!。]*$")
 
 
@@ -67,6 +62,9 @@ class Direction:
     topic_action: str
     next_actions: tuple[str, ...]
     confidence: float | None
+    band: str | None = None
+    samples: int = 0
+    model_version: str = "0.5.1"
 
 
 def confidence_band(candidate):
@@ -95,34 +93,26 @@ def _group(rows, comments, top):
 _STATE, _TIMING = State(), Timing()
 
 
-def describe(state=_STATE, timing=_TIMING, comments=(), screen=(), *, result=None):
+def describe(state=_STATE, timing=_TIMING, comments=(), screen=(), *, result=None, _scored=None):
     """Indices refer only to this snapshot. Re-evaluate before acting on a preview."""
-    from .calibration import AGREEMENT
+    from .calibration import AGREEMENT, COUNTS
+    band = None
 
-    d = result or tick(state, timing, comments, screen)
+    details = {}
     visible = replace(state, busy=False)
-    ranked = rank(comments, visible)
+    if _scored is None:
+        ranked = rank(comments, visible, _details=details)
+    else:
+        ranked, details = _scored
+    d = result or tick(state, timing, comments, screen, _ranked=ranked)
     rows = ranked[: {"fast": 3, "balanced": 8, "careful": 32}[state.quality]]
-    parts, rejected = {}, {}
-    terms = topic_terms(state)
+    rejected = {i: reason for i, reason in details.items() if isinstance(reason, str)}
+    parts = {}
     for row in rows:
-        c = comments[row.index]
-        f = features(c, state, normalize(c.text), terms)
+        f = details[row.index]
         parts[row.index] = {k: round(v * CHAT[k], 6) for k, v in f.items() if v}
         if bonus := style_bonus(f, state):
             parts[row.index]["style"] = bonus
-    for i, c in enumerate(comments):
-        text = normalize(c.text)
-        if not _eligible(c, state, text):
-            rejected[i] = (
-                "expired"
-                if not 0 <= c.age <= state.max_age
-                else "reaction"
-                if _SKIP.fullmatch(text)
-                else "filtered"
-            )
-        elif ignored(c, state, text):
-            rejected[i] = "ignore"
     preview = (
         rows[0].index
         if rows
@@ -141,7 +131,8 @@ def describe(state=_STATE, timing=_TIMING, comments=(), screen=(), *, result=Non
         text = normalize(comments[d.index].text)
         top = next(r for r in ranked if r.index == d.index)
         group = _group(rows, comments, top)
-        confidence = AGREEMENT.get(confidence_band(top))
+        band = confidence_band(top)
+        confidence = AGREEMENT.get(band)
     elif d.action == "vibe_react":
         group = wave
     quiet = d.action in ("wait", "review")
@@ -223,5 +214,5 @@ def describe(state=_STATE, timing=_TIMING, comments=(), screen=(), *, result=Non
         round(clip, 2),
         strategy,
         future,
-        confidence,
+        confidence, band, COUNTS.get(band, 0),
     )

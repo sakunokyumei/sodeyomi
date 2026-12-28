@@ -5,10 +5,11 @@ from __future__ import annotations
 import math
 from collections import deque
 from dataclasses import dataclass, replace
+from hashlib import sha256
 
 from .audience import Audience
 from .live import tick
-from .policy import KINDS, Decision, State
+from .policy import KINDS, Decision, State, question_key, normalize, rank, _report, _QUESTION
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,6 +44,9 @@ class Session:
 
     def reset(self):
         self.audience = Audience()
+        self._alerts = deque(maxlen=64)
+        self._wave_at = -math.inf
+        self._connected = True
         self._answered = deque(maxlen=16)
         self._speech = deque(maxlen=5)
         self._topics = deque(maxlen=8)
@@ -58,6 +62,10 @@ class Session:
         if not math.isfinite(now) or now < self._now:
             raise ValueError("expected monotonic seconds")
         self._now = now
+        while self._answered and now - self._answered[0][0] >= 180:
+            self._answered.popleft()
+        while self._alerts and now - self._alerts[0][0] > 60:
+            self._alerts.popleft()
         while self._seen and now - self._seen[0][0] >= 120:
             self._seen.popleft()
 
@@ -82,16 +90,24 @@ class Session:
     def observe(self, now, viewer, reaction="", *, timestamp=None):
         """Call once per incoming message, never once per snapshot."""
         self._advance(now)
-        self.audience.observe(now, viewer, reaction, timestamp=timestamp)
+        if self._connected:
+            self.audience.observe(now, viewer, reaction, timestamp=timestamp)
 
     def playback_ended(self, now, utterance=""):
         self._advance(now)
         self._audio = now
-        if utterance:
-            self._speech.append(utterance[-512:])
+        self._speech.append(utterance[-512:])
 
     def propose(self, now, state, timing, comments=(), screen=(), *, viewers=(), explain=False):
+        if viewers and len(viewers) != len(comments):
+            raise ValueError("viewer keys must align with comments")
+        if viewers:
+            for key in viewers:
+                hash(key)
         self._advance(now)
+        self._connected = state.connected
+        if not self._connected:
+            self.audience.disconnect()
         self._pending = None
         if timing.partner:
             self._partner = now
@@ -99,8 +115,6 @@ class Session:
             self._audio = now
         if timing.mic:
             self._owner = now
-        if viewers and len(viewers) != len(comments):
-            raise ValueError("viewer keys must align with comments")
         timing = replace(
             timing,
             since_owner=min(timing.since_owner, now - self._owner),
@@ -115,17 +129,34 @@ class Session:
             previous=(*state.previous, *self._beats)[-8:],
             topic_turns=max(state.topic_turns, self._turns if same else 0),
             utterances=state.utterances or (tuple(self._speech) if same else ()),
-            answered=state.answered
-            + tuple(q for t, k, q in self._answered if k == state.topic and now - t < 180),
             callbacks=state.callbacks or tuple(self._topics),
-            pace=max(state.pace, self.audience.pace(now)),
+            pace=max(state.pace, self.audience.pace(now)) if state.connected else 0,
         )
-        recent = {key for _, key in self._seen}
+        recent = {key: t for t, key in self._seen}
         if viewers:
             comments = [
                 replace(c, recent=True) if key in recent else c for key, c in zip(viewers, comments)
             ]
-        result = tick(state, timing, comments, screen)
+        answered = {q for _, topic, q in self._answered if topic == state.topic}
+        alerts = {identity for _, identity in self._alerts}
+
+        def consumed(c):
+            text = normalize(c.text)
+            if _report(text):
+                return (sha256(text.encode("utf8")).digest(), round(now - c.age, 2)) in alerts
+            return (answered and not c.paid and not (c.choice and c.age <= 35) and _QUESTION.search(text)
+                    and sha256(question_key(text).encode("utf8")).digest() in answered)
+
+        if answered or alerts:
+            comments = [replace(c, age=-1) if consumed(c) else c for c in comments]
+        wave = math.isfinite(self._wave_at) and now - self._wave_at > 5
+        details = {} if explain else None
+        ranked = None
+        if explain or (viewers and recent and not timing.playing and not timing.generating
+                       and not timing.mic and not state.busy):
+            last = [recent.get(k, -math.inf) for k in viewers] if viewers else None
+            ranked = rank(comments, replace(state, busy=False), _details=details, _last_seen=last)
+        result = tick(state, timing, comments, screen, _new_wave=wave, _ranked=ranked)
         if result.action in KINDS and result.reason == "silence":
             from .policy import filler
 
@@ -136,31 +167,39 @@ class Session:
         if result.action not in ("wait", "review"):
             key = viewers[result.index] if viewers and result.action == "reply" else None
             text = comments[result.index].text if result.action == "reply" else ""
-            self._pending = result, key, text, state.topic
+            arrival = now - comments[result.index].age if text else now
+            self._pending = result, key, text, state.topic, arrival
         if explain:
             from .director import describe
 
-            return describe(state, timing, comments, screen, result=result)
+            return describe(state, timing, comments, screen, result=result, _scored=(ranked, details))
         return result
 
     def commit(self, decision: Decision, now: float):
         """A new snapshot invalidates any unconfirmed previous proposal."""
-        self._advance(now)
         if self._pending is None or decision is not self._pending[0]:
             raise ValueError("stale or non-executable decision")
-        _, key, text, topic = self._pending
+        self._advance(now)
+        _, key, text, topic, arrival = self._pending
         if topic != self._topic:
             if self._topic:
                 self._topics.append(self._topic)
             self._topic, self._turns = topic, 0
             self._speech.clear()
-        self._turns += 1
+        if topic and decision.action in (*KINDS, "reply"):
+            self._turns += 1
+        if decision.action == "vibe_react":
+            self._wave_at = now
         if text:
-            self._answered.append((now, topic, text[:512]))
-        self.audience.performed(now, decision.action)
+            if _report(normalize(text)):
+                self._alerts.append((now, (sha256(normalize(text).encode("utf8")).digest(), round(arrival, 2))))
+            elif question_key(text):
+                self._answered.append((now, topic, sha256(question_key(text).encode("utf8")).digest()))
+        if self._connected:
+            self.audience.performed(now, decision.action)
         self._pending = None
         self._last = now
-        if key:
+        if key is not None:
             self._seen.append((now, key))
         if decision.action in KINDS:
             self._beats.append(decision.action)

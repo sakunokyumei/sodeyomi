@@ -1,4 +1,4 @@
-# SodeYomi 0.5.0　配信への組み込み
+# SodeYomi 0.5.1　配信への組み込み
 
 ## 最初に試す
 
@@ -46,7 +46,7 @@ print(describe(s, Timing(silence=4, since_reply=4)).decision)  # crowd_question
 20. `stance` は boke、tsukkomi、watch、listen、respond のいずれかです。
 21. 釣りや連投予告の定型句を候補から外し、`excluded` に理由を返します。別途モデレーションが必要です。
 22. `group` は一緒に返せる関連投稿を最大3件提案します。実行対象の主コメントは従来通り1件です。
-23. 参加者3人以上で5秒以内に同系の笑い・拍手・相づちが3件以上あれば、まとめて反応できます。投稿者の重複はホストで取り除いてください。
+23. 参加者3人以上で5秒以内に同系の笑い・拍手・相づちが3件以上あれば、最大12件を group にまとめて反応できます。投稿者の重複はホストで取り除いてください。
 24. `topic_action=deepen` は盛り上がった話題の深掘りを促します。
 25. `wrap` は長く続いた話の区切りです。
 26. `recover` は気まずい間から次の話題への移行です。
@@ -73,7 +73,7 @@ print(describe(s, Timing(silence=4, since_reply=4)).decision)  # crowd_question
 ### 設定、確認、接続
 
 43. `segment` に just_chatting、gaming、karaoke、asmr を指定します。歌唱中などは必ず playing または busy を立てます。
-44. `quality` は fast（履歴照合を省略し保留時は待機）、balanced、careful。詳細表示の候補上限は順に3、8、32件です。
+44. `quality` は fast（発話履歴の話題加点を省略。回答済みと過去話題は照合し、保留時は待機）、balanced、careful。詳細表示の候補上限は順に3、8、32件です。
 45. `describe` は選択理由と `contributions` に特徴量ごとの加点・減点を返します。優先枠は点数より先に判定します。
 46. `candidates` に元の添字、優先枠、点数、理由を返します。全候補が必要な場合は `rank` を使います。
 47. `python -m sodeyomi.replay training/unseen.jsonl --trace` で各判断を再現します。
@@ -96,9 +96,20 @@ print(describe(s, Timing(silence=4, since_reply=4)).decision)  # crowd_question
 
 ```sh
 python -m sodeyomi.replay /private/approved.jsonl
-python training/slates.py --import-log /private/approved.jsonl --output /private/extra.txt
+python training/slates.py --import-log /private/approved.jsonl --output /private/extra.txt --training-log /private/approved.jsonl --validation /private/validation.jsonl --test /private/test.jsonl
 python training/train.py /private/extra.txt
-python training/slates.py
+python training/slates.py --training-log /private/approved.jsonl --validation /private/validation.jsonl --test /private/test.jsonl
 ```
 
-変換対象は純粋なコメント選択と見送りです。時刻制約、画面イベント、支援、二択などを含む場面は変換から外します。変換ファイルには本文が含まれます。事前に匿名化し、公開用の作業ツリーから離して保管してください。最後の2コマンドはローカルの重みと一致率を更新します。データの利用権・再配布条件を確認し、個人用の更新を配布物に含めないでください。
+変換対象は純粋なコメント選択と見送りです。返信を制約する時刻情報、画面イベント、支援、二択などを含む場面は変換から外します。変換ファイルには本文が含まれます。事前に匿名化し、公開用の作業ツリーから離して保管してください。最後の2コマンドはローカルの重みと一致率を更新します。データの利用権・再配布条件を確認し、個人用の更新を配布物に含めないでください。
+
+## 0.5.1 の統合上の変更
+
+- `Session` では未記名を `None` とし、数値0も有効な視聴者キーにします。通常投稿の優先枠・点数・経過秒まで同じなら、最近返信した時刻が古い人を先にします。支援の順序は維持します。
+- `commit` 後は採用した投稿をホストのキューから外してください。補助的に本文の照合値と到着時刻（0.01秒単位）で同じ障害の再提示を抑えます。異なる投稿でも同時刻・同文なら区別できません。障害加点は12秒後から弱まり30秒でゼロです。ホスト確認済みの二択は35秒以内だけ有効です。
+- 未接続中は `observe` を止めて `connected=False` で提案します。確定済みの票は保持し、進行中の反応窓と投稿量履歴は破棄します。再接続後は完全な60分が揃うまで短期推定だけを使います。反応の20秒は確定時からで、別行動の確定で中断します。終了数は `audience.completed`、中断数は `audience.interrupted` です。
+- 話題名がある通常返信と進行を話題ターンに数えます。新たな観客反応は前回の反応確定から5秒を超えると再判定できます。直前の発話内容が不明なら `playback_ended(now)` を呼びます。直前の進行が問いかけのときは `Timing(pause="exhausted")` で通常待機を明示できます。
+- 詳細には `band`、`samples`、`model_version` を追加しました。版はライブラリの版で、個別の再学習を識別しません。学習で重みが変わると校正表を無効化します。個人用の原ログを先に配信・話題単位で3分割し、上記の手順を使用してください。校正時は同じ学習ログを渡してください。Colabの出力は重みと校正表をまとめた ranker.zip です。
+- `expected` は待機時に null、返信時に整数、その他は行動名です。期待値が review で実際も review なら一致、それ以外で実際が review なら保留です。配信のリプレイはゲーム入力を扱いません。
+- JSON Linesで長すぎる行は読み飛ばし、次の行から再開します。HTTPは同時8接続までで混雑時は503です。ホストは最新の入力から再判断します。
+- Unity例は配信ごとに `new SodeYomiClient.Channel()` を作り、`StartCoroutine(channel.Decide(json, count, stillAllowed, complete))` を呼びます。停止時は `channel.Cancel()`。Unreal例は `RequestSodeYomi(snapshot, current, count, stillAllowed, complete)`。current は要求世代とホストの生存を確認し、count は行動に対応する現在の配列長を返します。stillAllowed では既知の行動、元の投稿や手の同一性、発話可否、期限、権限を再検査してください。古い要求の通知は破棄します。これらのサンプルの呼び出し形式は旧版から変わりました。

@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process"
 import { createInterface } from "node:readline"
 import assert from "node:assert/strict"
-import { decide, describe } from "./index.ts"
+const { decide, describe } = await import(process.env.SODE_SDK || "./index.ts")
 const p = spawn(process.env.PYTHON || "python", ["-m","sodeyomi.server","--port","0"],{stdio:["ignore","pipe","inherit"]})
 try {
   const line = await createInterface({input:p.stdout})[Symbol.asyncIterator]().next()
@@ -18,3 +18,19 @@ try {
     method:"POST",headers:{Origin:"https://example.org"}})).status,403)
   console.log("SDK integration passed")
 } finally { p.kill() }
+
+const original = globalThis.fetch
+try {
+  const packet = {comments:[{text:"test"}]}
+  const base = {reason:"test",index:null,margin:null,emotion:"",motion:"",action:"wait"}
+  for (const changes of [{action:"reply"}, {action:"play",index:0}, {action:"unknown"},
+                         {action:"react",index:0}, {action:"reply",index:1}, {index:0}]) {
+    globalThis.fetch = async()=>Response.json({...base,...changes})
+    await assert.rejects(decide(packet), /invalid decision/)
+  }
+  for (const changes of [{preview:1}, {group:[-1]}, {candidates:[{index:1}]}]) {
+    globalThis.fetch = async()=>Response.json({decision:base,preview:null,group:[],candidates:[],
+      excluded:{},contributions:{},...changes})
+    await assert.rejects(describe(packet), /invalid direction/)
+  }
+} finally { globalThis.fetch = original }

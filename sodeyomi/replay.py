@@ -9,6 +9,7 @@ from pathlib import Path
 
 from .__main__ import dispatch
 from .director import confidence_band
+from .policy import KINDS
 
 
 def read(path):
@@ -21,11 +22,13 @@ def read(path):
                 if not isinstance(row, dict) or not isinstance(row.get("stream"), str) or not row["stream"]:
                     raise ValueError
                 packet = row["packet"]
+                if not isinstance(packet, dict):
+                    raise ValueError
                 expected = row["expected"]
                 if type(expected) is int:
                     if not 0 <= expected < len(packet.get("comments", ())):
                         raise ValueError
-                elif expected is not None and not isinstance(expected, str):
+                elif expected not in (None, *KINDS, "react", "stream_event", "poll_result", "producer_cue", "review"):
                     raise ValueError
                 result = dispatch(packet, explain=True)
             except (KeyError, TypeError, ValueError, OverflowError, RecursionError) as e:
@@ -83,8 +86,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("path", type=Path)
     parser.add_argument("--trace", action="store_true")
+    parser.add_argument("--expect", nargs=3, type=int, metavar=("AGREE", "DISAGREE", "REVIEW"))
     args = parser.parse_args()
-    print(json.dumps(evaluate(args.path, trace=args.trace)))
+    result = evaluate(args.path, trace=args.trace)
+    print(json.dumps(result))
+    if args.expect and (not result["total"] or args.expect != [result[k] for k in ("agree", "disagree", "review")]):
+        raise SystemExit("unexpected replay counts")
 
 
 if __name__ == "__main__":

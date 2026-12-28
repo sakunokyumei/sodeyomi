@@ -1,6 +1,6 @@
 {
   "name": "sodeyomi-client",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Local HTTP client for SodeYomi",
   "type": "module",
   "files": ["dist"],

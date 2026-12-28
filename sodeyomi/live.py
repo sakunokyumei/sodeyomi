@@ -1,6 +1,7 @@
 """Resolve concurrent events without consuming the host's queues or performing I/O."""
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
@@ -37,6 +38,13 @@ class Timing:
     fill_gap: float = 0.0
 
     def __post_init__(self):
+        for name in ("since_owner", "owner_gap", "since_reply", "reply_gap", "silence",
+                     "dead_air", "since_partner", "partner_gap", "fill_gap"):
+            value = getattr(self, name)
+            if value is None and name == "dead_air":
+                continue
+            if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
+                raise ValueError(f"invalid {name}")
         if self.pause not in ("auto", "thought", "joke", "question", "exhausted", "awkward"):
             raise ValueError("invalid pause")
         if self.dead_air is not None and self.dead_air < 0:
@@ -114,7 +122,7 @@ def screen_reaction(events: Sequence[ScreenEvent]) -> Decision:
 
 
 def tick(state: State, timing: Timing, comments: Sequence[Comment] = (),
-         screen: Sequence[ScreenEvent] = ()) -> Decision:
+         screen: Sequence[ScreenEvent] = (), *, _ranked=None, _new_wave=False) -> Decision:
     """One host snapshot in, at most one proposed action out."""
     forced = priority(state, timing)
     if forced:
@@ -125,7 +133,7 @@ def tick(state: State, timing: Timing, comments: Sequence[Comment] = (),
     if comments and (screen or timing.since_reply < timing.reply_gap):
         from .policy import _report, normalize
         if any(0 <= c.age <= 12 and _report(normalize(c.text)) for c in comments):
-            alert = decide(comments, replace(state, fill=False))
+            alert = decide(comments, replace(state, fill=False), _ranked=_ranked)
             if alert.reason == "technical" and comments[alert.index].age <= 12:
                 return alert
     fill = state.fill and not timing.polling and timing.silence >= silence_limit(state, timing)
@@ -135,12 +143,12 @@ def tick(state: State, timing: Timing, comments: Sequence[Comment] = (),
             return reaction
     elif not fill:
         return Decision("wait", "interval")
-    decision = decide(comments, replace(state, fill=fill))
+    decision = decide(comments, replace(state, fill=fill), _ranked=_ranked)
     if decision.action == "reply" and timing.since_reply < timing.reply_gap:
         return Decision("wait", "interval")
     if decision.action != "reply" and timing.since_reply >= timing.reply_gap and not timing.polling:
         from .director import crowd
-        if state.previous[-1:] != ("vibe_react",) and crowd(comments, state):
+        if (_new_wave or state.previous[-1:] != ("vibe_react",)) and crowd(comments, state):
             return Decision("vibe_react", "crowd", emotion="happy", motion="nod")
     if fill and decision.reason == "uncertain" and state.quality != "careful":
         from .policy import filler
@@ -181,11 +189,11 @@ def play(moves: Sequence[Move], *, flair: float = 0.35, danger: bool = False) ->
     floor = 0.0 if danger else max(m.value for m in moves) - 0.2
     scores = []
     for i, move in enumerate(moves):
-        if move.value >= floor and move.risk <= ceiling:
+        if move.value >= floor - 1e-12 and move.risk <= ceiling + 1e-12:
             values = move_features(move, flair, danger)
             scores.append((sum(v * GAME[k] for k, v in values.items()), i))
     scores.sort(reverse=True)
-    margin = round(scores[0][0] - scores[1][0], 3) if len(scores) > 1 else None
+    margin = scores[0][0] - scores[1][0] if len(scores) > 1 else None
     if margin is not None and margin < 0.12:
-        return Decision("review", "close_moves", margin=margin)
-    return Decision("play", "survival" if danger else "game", scores[0][1], margin)
+        return Decision("review", "close_moves", margin=round(margin, 3))
+    return Decision("play", "survival" if danger else "game", scores[0][1], None if margin is None else round(margin, 3))

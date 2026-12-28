@@ -64,8 +64,14 @@ def dispatch(packet, *, explain=False):
 
 
 def main():
-    for line in sys.stdin.buffer:
+    stream = sys.stdin.buffer
+    limit = 524288
+    while line := stream.readline(limit + 2):
         try:
+            if len(line.removesuffix(b"\n").removesuffix(b"\r")) > limit:
+                while line and not line.endswith(b"\n"):
+                    line = stream.readline(limit)
+                raise ValueError("line too large")
             result = asdict(dispatch(json.loads(line.decode("utf-8-sig"))))
         except (TypeError, ValueError, OverflowError, RecursionError):
             result = {"action": "wait", "reason": "invalid_input"}

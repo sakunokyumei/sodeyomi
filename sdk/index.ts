@@ -26,6 +26,7 @@ export type Decision = {
 
 export type Direction = {
   decision: Decision, threshold: number, remaining: number, pause: string,
+  band: string|null, samples: number, model_version: string,
   preview: number|null, group: number[], confidence: number|null,
   candidates: {index:number, tier:number, score:number, reason:string}[],
   contributions: Record<string, Record<string,number>>, excluded: Record<string,string>,
@@ -46,6 +47,13 @@ async function post(packet: Packet, port: number, timeoutMs: number, path: strin
 export async function describe(packet: Extract<Packet, {moves?:never}>, port = 8766, timeoutMs = 1500): Promise<Direction> {
   const result: Direction = await post(packet,port,timeoutMs,"describe")
   validate(packet,result.decision)
+  const n = packet.comments?.length ?? 0
+  if ((result.preview !== null && !validIndex(result.preview,n)) ||
+      !Array.isArray(result.group) || result.group.some(i=>!validIndex(i,n)) ||
+      !Array.isArray(result.candidates) || result.candidates.some(c=>!validIndex(c.index,n)) ||
+      !result.excluded || !result.contributions ||
+      [...Object.keys(result.excluded), ...Object.keys(result.contributions)].some(k =>
+        String(Number(k)) !== k || !validIndex(Number(k), n))) throw Error("invalid direction")
   return result
 }
 
@@ -53,11 +61,23 @@ export async function decide(packet: Packet, port = 8766, timeoutMs = 1500): Pro
   return validate(packet,await post(packet,port,timeoutMs,"decide"))
 }
 
+function validIndex(i: unknown, n: number) {
+  return typeof i === "number" && Number.isInteger(i) && i >= 0 && i < n
+}
+
+const streamActions = new Set(["reply","react","poll_result","producer_cue","stream_event",
+  "topic_talk","vibe_react","stream_lore","crowd_question","bit_or_philosophy"])
+
 function validate(packet: Packet, d: Decision) {
-  const n = packet.moves ? packet.moves.length : (d.action === "react" ? packet.screen?.length : packet.comments?.length)
-  if (typeof d.action !== "string" || typeof d.reason !== "string" ||
-      (d.index !== null && (!Number.isInteger(d.index) || d.index < 0 || d.index >= (n ?? 0)))) {
-    throw Error("invalid decision")
-  }
+  const game = packet.moves !== undefined
+  const allowed = d.action === "wait" || d.action === "review" ||
+    (game ? d.action === "play" : streamActions.has(d.action))
+  const n = d.action === "play" ? packet.moves?.length :
+    d.action === "react" && !game ? packet.screen?.length :
+    d.action === "reply" && !game ? packet.comments?.length : undefined
+  if (!allowed || typeof d.reason !== "string" || typeof d.motion !== "string" ||
+      typeof d.emotion !== "string" || (d.margin !== null && !Number.isFinite(d.margin)) ||
+      (n === undefined ? d.index !== null || ["reply","react","play"].includes(d.action)
+                       : !validIndex(d.index,n))) throw Error("invalid decision")
   return d
 }

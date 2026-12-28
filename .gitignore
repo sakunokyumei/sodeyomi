@@ -8,3 +8,6 @@ dist/
 *.partial
 node_modules/
 .ipynb_checkpoints/
+training/extra*.txt
+training/data/
+private/

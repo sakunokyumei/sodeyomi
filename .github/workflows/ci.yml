@@ -4,10 +4,11 @@ permissions:
   contents: read
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        python: ['3.11', '3.12', '3.13']
+        python: ['3.11', '3.12', '3.13', '3.14']
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -18,11 +19,28 @@ jobs:
           node-version: '24'
       - run: python -m pip install ".[train]"
       - run: python training/train.py --check
-      - run: python training/evaluate.py
+      - run: python training/evaluate.py --expect 32
+      - run: python training/evaluate.py --no-encoder --expect 32
       - run: python training/slates.py --check
-      - run: python -m sodeyomi.replay training/unseen.jsonl
+      - run: python -m sodeyomi.replay training/unseen.jsonl --expect 26 0 1
+      - run: python -m sodeyomi.replay training/known.jsonl --expect 3 0 0
       - run: python -m unittest discover -s tests
+      - run: python benchmarks/scenarios.py
       - run: node demo.mjs
       - run: node sdk/test.mjs
       - run: npm ci --prefix sdk
       - run: npm run build --prefix sdk
+      - run: node sdk/test.mjs
+        env:
+          SODE_SDK: ./dist/index.js
+      - if: matrix.os == 'ubuntu-latest' && matrix.python == '3.14'
+        shell: bash
+        run: |
+          python -m pip install build
+          mkdir -p training/data
+          touch training/extra.txt training/data/session.jsonl notebooks/private.ipynb sdk/testpacket.json
+          python -m build
+          python tests/check_dist.py
+          npm pack ./sdk --pack-destination dist
+          npm install --prefix sdk --no-save "$PWD"/dist/sodeyomi-client-*.tgz
+          SODE_SDK=sodeyomi-client node sdk/test.mjs

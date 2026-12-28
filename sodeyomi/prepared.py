@@ -27,6 +27,8 @@ from .policy import (
     question_key,
     style_bonus,
     topic_terms,
+    valid_choice,
+    technical_decay,
 )
 
 
@@ -37,6 +39,7 @@ class Prepared:
     paid: bool
     aliases: tuple[str, ...]
     allowed: bool
+    reaction: bool
     template: str
     terms: frozenset[str]
     question: bool
@@ -98,7 +101,7 @@ class Preparer:
             return p
         terms = p.terms.difference("0" * len(d) for d in digits if len(d) >= 2)
         terms = terms.union(d for d in digits if len(d) >= 2)
-        return Prepared(p.paid, p.aliases, p.allowed, p.template, terms, p.question, p.game,
+        return Prepared(p.paid, p.aliases, p.allowed, p.reaction, p.template, terms, p.question, p.game,
                         p.song, p.static, p.technical, p.reference, p.callback, p.joke, p.care,
                         p.tangent, text if p.key else "", p.bait)
 
@@ -116,7 +119,8 @@ def _prepare(comment, aliases, text):
     return Prepared(
         c.paid,
         aliases,
-        _eligible(c, state, text),
+        _eligible(replace(c, choice=False) if c.choice else c, state, text),
+        bool(_SKIP.fullmatch(text)),
         _TEMPLATE.sub("", text),
         frozenset(_terms(text)),
         bool(question),
@@ -163,13 +167,14 @@ def shortlist_prepared(
         if p.aliases != state.aliases:
             raise ValueError("re-prepare posts after changing aliases")
         age = ages[i]
-        if not p.allowed or not 0 <= age <= state.max_age or not math.isfinite(age):
+        choice = valid_choice(choices[i], age)
+        if not (p.allowed or (p.reaction and choice)) or not 0 <= age <= state.max_age or not math.isfinite(age):
             continue
-        if not (p.paid or choices[i]) and (p.bait or (
+        if not (p.paid or choice) and (p.bait or (
                 answered and p.key and not p.technical and question_key(p.key) in answered)):
             continue
-        tier = 4 if p.technical and age <= 12 else 3 if p.paid else 2 if choices[i] and age <= 35 else 1
-        score = p.static
+        tier = 4 if p.technical and age <= 12 else 3 if p.paid else 2 if choice else 1
+        score = p.static - (technical_decay(age) if p.technical else 0)
         if state.prefer_questions and p.question and age <= 25:
             score += CHAT["fresh_ask"]
         if (gaming and p.game) or (singing and p.song):

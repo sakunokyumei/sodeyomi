@@ -2,15 +2,24 @@
 
 **日本語のAI VTuber向けに、配信中の次の行動を選ぶPythonライブラリです。** どのコメントに返すか、今は話すか待つか、どのゲーム行動を選ぶかを判断します。コメントの順位、無音時の進行、ゲームの行動候補をそれぞれ学習した線形モデルで採点します。発話の順番、入力の有効期限、実行可能な行動はホストが管理します。
 
-Python 3.11以上。推論は標準ライブラリだけで動きます。ネットワーク接続、視聴者ID、チャットの保存、GPUは不要です。コードと本プロジェクトで学習した重みは[MITライセンス](LICENSE)です。予測モデルの学習データの出典とライセンスは[モデルカード](MODEL.md)に記載しています。
+Python 3.11以上。推論は標準ライブラリだけで動きます。ネットワーク接続、視聴者ID、チャットの保存、GPUは不要です。コードと本プロジェクトで学習した重みは[MITライセンス](https://github.com/sakunokyumei/sodeyomi/blob/v0.5.1/LICENSE)です。予測モデルの学習データの出典とライセンスは[モデルカード](https://github.com/sakunokyumei/sodeyomi/blob/v0.5.1/MODEL.md)に記載しています。
 
-## 0.5.0 を試す
+## 0.5.1 を試す
 
-インストール後に `python -m sodeyomi.server` を実行し、[ローカルデモ](http://127.0.0.1:8766/) を開いてください。発話中は待つ、話題に合うコメントを拾う、沈黙をつなぐ、の3場面を試せます。
+`python -m pip install -U sodeyomi==0.5.1` の後に `python -m sodeyomi.server` を実行し、[ローカルデモ](http://127.0.0.1:8766/) を開いてください。発話中は待つ、話題に合うコメントを拾う、沈黙をつなぐ、の3場面を試せます。
 
-標準の無音進行が固定18秒から場面別に変わりました。通常の雑談は音声終了から4秒が目安です。以前の動作に近づけるには `Timing(dead_air=18)` を指定します。音声・画面の新しい障害報告は通常コメントや支援より先に拾います。再生中の判断には `Timing(playing=True)` を渡してください。
+0.5.1では、音声・映像の障害報告と復旧の判定を改善し、チャット切断中の無音進行を停止します。Unity・Unreal向けの接続例は呼び出し方が変わりました。通常の雑談は音声終了から4秒が目安です。以前の動作に近づけるには `Timing(dead_air=18)` を指定します。音声・画面の新しい障害報告は通常コメントや支援より先に拾います。再生中の判断には `Timing(playing=True)` を渡してください。
 
-[組み込みガイドと変更点](GUIDE.md) ・ [リリース別ベンチマーク](BENCHMARKS.md)
+[組み込みガイドと変更点](https://github.com/sakunokyumei/sodeyomi/blob/v0.5.1/GUIDE.md) ・ [リリース別ベンチマーク](https://github.com/sakunokyumei/sodeyomi/blob/v0.5.1/BENCHMARKS.md)
+
+### 最小例
+
+```python
+from sodeyomi import State, Timing, Comment, tick
+print(tick(State(), Timing(), [Comment("音が聞こえません")]))
+```
+
+単発は `tick`、履歴や好みを保つ場合は `Session`、選択理由を確認する場合は `describe` を使います。ホストは音声終了からの秒数、投稿の経過秒数、接続状態を毎回更新してください。通常返信の間隔は8秒、雑談の無音進行は4秒、障害の優先時間は12秒です。HTTP本文とJSON Linesの各行は512 KiB以内、コメント・画面・ゲームの各配列は512件以内です。
 
 ## インストール
 
@@ -24,7 +33,7 @@ pip install sodeyomi
 
 ## 配信速度の予測と視聴者反応
 
-[モデルカード・データ帰属・再現方法](MODEL.md) に時系列Transformerの構成、比較結果、制約を記載しました。推論は標準ライブラリだけで動きます。長期予測には過去60分が必要です。短期の投稿ペースは開始直後から推定します。
+[モデルカード・データ帰属・再現方法](https://github.com/sakunokyumei/sodeyomi/blob/v0.5.1/MODEL.md) に時系列Transformerの構成、比較結果、制約を記載しました。推論は標準ライブラリだけで動きます。長期予測には過去60分が必要です。短期の投稿ペースは開始直後から推定します。
 
 ```python
 from sodeyomi import Audience, State, filler
@@ -35,7 +44,7 @@ for key in ("A", "B", "C"):
 print(filler(State(fill=True), bias=a.bias(21)))
 ```
 
-## 0.4.2 の高速選別
+## 高速選別
 
 ストリームごとに `Preparer(aliases)` を作り、モデレーション済みの投稿を受信時に渡します。戻り値は投稿と同じ期間だけ保持します。投稿や会員属性、呼びかけ情報、別名を変えたら再作成し、配信終了時は clear() を呼びます。内部には直近最大128種類の正規化済み投稿が一時的に残ります。ファイル保存や外部送信はありません。
 
@@ -51,18 +60,14 @@ build.clear()
 
 投稿の経過時間や応答済みフラグなどは選別時に毎回更新します。これは埋め込み比較前の一次選別です。類似度がすでにある場合は従来のshortlistを使用できます。候補の外部送信や読み上げ前に、最新の禁止語・権限・有効期限を再確認してください。
 
-## 0.4.1 の補足
-
-日本語での片耳の音声障害、ハウリング、復旧後の別の障害、相談形の質問、ゲームの短いコール、歌枠での部分一致、初見を装った常連の挨拶に対する判定を更新しました。投稿量の補正値は予測が2件未満なら−1.1、6件以上なら+0.55です。これらは手動設定です。ゲームや配信者の状況に合わせ、補正後の挙動を確認してください。
-
-## 0.4.2 の接続方法
+## 接続方法
 
 | 用途 | 入口 |
 | --- | --- |
 | Pythonで単発判断 | tick、play、shortlist |
 | 配信ごとの履歴と好み | Session、Profile |
 | 子プロセス | python -m sodeyomi、node demo.mjs |
-| 別プロセスからHTTP | sodeyomi-serve、[TypeScript SDK](sdk/index.ts) |
+| 別プロセスからHTTP | sodeyomi-serve、[TypeScript SDK](https://github.com/sakunokyumei/sodeyomi/blob/v0.5.1/sdk/index.ts) |
 
 ### 配信単位の記憶
 
@@ -78,7 +83,7 @@ if choice.action == "reply":
 assert session.propose(12.0, State(), Timing()).action == "wait"
 ```
 
-時刻は単調増加の秒数です。配信ごとに1つのSessionを用意し、呼び出しは直列化します。新しい提案で前の未確定案は失効します。視聴者の照合には任意の一時キーを使い、直近120秒、最大512件をメモリに保持します。reset() は配信履歴を消し、好みは残します。重複を避けるため採用した投稿を最大16件、各512文字までメモリ内に保持します。ディスクへの自動保存はありません。
+時刻は単調増加の秒数です。配信ごとに1つのSessionを用意し、呼び出しは直列化します。新しい提案で前の未確定案は失効します。視聴者の照合には任意の一時キーを使い、直近120秒、最大512件をメモリに保持します。reset() は配信履歴を消し、好みは残します。重複を避けるため採用した投稿の照合値を最大16件・180秒、障害の照合値を最大64件・60秒だけメモリ内に保持します。ディスクへの自動保存はありません。
 
 進行役が演出を評価した場合だけ session.rate("bit_or_philosophy", True) のように渡せます。進行種別ごとに直近32票の賛否を +1、−1 とし、合計の2倍を票数+4で割って無音時の選択に加算します。発話禁止や選択条件は優先されます。学習結果はプロセス終了時に消えます。
 
@@ -97,7 +102,7 @@ console.log(result.action) // wait
 
 ### 評価と再学習
 
-`python benchmarks/replay.py` は合成コメント30、300、512件から4件を抽出する速度と指定した話題の候補残存率を測ります。最終回答の品質は測りません。[Colab用ノートブック](notebooks/train.ipynb) は配布用ソースZIPから重みを再現します。学習用の原稿は training/preferences.txt と training/context.txt、評価セットは training/check.jsonl です。
+`python benchmarks/replay.py` は合成コメント30、300、512件から4件を抽出する速度と指定した話題の候補残存率を測ります。最終回答の品質は測りません。[Colab用ノートブック](https://github.com/sakunokyumei/sodeyomi/blob/v0.5.1/notebooks/train.ipynb) は配布用ソースZIPから重みを再現します。学習用の原稿は training/preferences.txt と training/context.txt、評価セットは training/check.jsonl です。
 
 ## 使い方
 
@@ -145,7 +150,7 @@ index は入力配列上の0始まりの位置です。reason は理由のコー
 - `Comment.age` は到着からの秒数。paid は支援、choice は直前の二択への有効な答え、recent は過去120秒以内に返事をした相手、addressed は自分への呼びかけを示します。これらはチャット本文から自由に指定させず、ホストが確認した値を渡します。@宛先は State.aliases で指定できます。
 - `State.topic` は公開中の話題、continuing は話題が続いているか、segment は just_chatting / gaming / karaoke などです。similarity には話題と投稿の文書同士のコサイン類似度を任意で渡せます。付属モデルの尺度は EmbeddingGemma の文書形式に合わせてあります。別の埋め込みでは要再評価です。省略時は語彙と状況で選びます。
 - 大量の投稿は `rank(comments, state)` で全件を並べ、投稿者と重複を整理してから少数だけ意味判定できます。再評価時は元のインデックスとの対応を保持してください。選択確定前に配信状態・NG設定・期限を再確認してください。
-- `State.fill=True` にして Timing.silence が silence_limit の値（通常の雑談は4秒）以上になると無音をつなぎます。active は参加人数、spike は急な盛り上がり、memory は振り返れる出来事の有無、planned は予定話題、playful は遊び心、previous は実際に行った進行の履歴です。直近2手を避け、直近8手の繰り返しも減点します。
+- `State.fill=True` にして Timing.silence が silence_limit の値（通常の雑談は4秒）以上になると無音をつなぎます。active は参加人数、spike は急な盛り上がり、memory は振り返れる出来事の有無、planned は予定話題、playful は遊び心、previous は実際に行った進行の履歴です。候補が残る限り直近2手を避け、直近8手の繰り返しも減点します。
 - `decide` と `filler` は、ホストが時間・割り込みを判定済みのときの部品です。通常は `tick` を使います。
 
 ## ゲームの行動選択
@@ -160,7 +165,7 @@ index は入力配列上の0始まりの位置です。reason は理由のコー
 
 ## リリース
 
-`pyproject.toml` のバージョンを更新し、`main` に入ったコミットに同じバージョンのタグ（例 `v0.5.0`）を付けます。そのタグでGitHubの正式リリースを公開すると、[公開ワークフロー](https://github.com/sakunokyumei/sodeyomi/actions/workflows/publish-pypi.yml)が同じバージョンをPyPIにも公開します。wheelとソース配布物を添付済みの場合はそれらを検証して使い、未添付の場合はタグのソースからビルドします。
+`pyproject.toml` のバージョンを更新し、`main` に入ったコミットに同じバージョンのタグ（例 `v0.5.1`）を付けます。そのタグでGitHubの正式リリースを公開すると、[公開ワークフロー](https://github.com/sakunokyumei/sodeyomi/actions/workflows/publish-pypi.yml)が同じバージョンをPyPIにも公開します。wheelとソース配布物を添付済みの場合はそれらを検証して使い、未添付の場合はタグのソースからビルドします。
 
 ## 再現・再学習
 
