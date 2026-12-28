@@ -4,6 +4,16 @@
 
 Python 3.11以上。推論は標準ライブラリだけで動きます。ネットワーク接続、視聴者ID、チャットの保存、GPUは不要です。コードと本プロジェクトで学習した重みは[MITライセンス](LICENSE)です。予測モデルの学習データの出典とライセンスは[モデルカード](MODEL.md)に記載しています。
 
+## インストール
+
+[PyPI](https://pypi.org/project/sodeyomi/) からインストールできます。
+
+```sh
+pip install sodeyomi
+```
+
+リポジトリからインストールする場合は、このREADMEのあるディレクトリで `python -m pip install .` を実行します。[GitHub Releases](https://github.com/sakunokyumei/sodeyomi/releases) にはwheelとソース配布物もあります。
+
 ## 配信速度の予測と視聴者反応
 
 [モデルカード・データ帰属・再現方法](MODEL.md) に時系列Transformerの構成、比較結果、制約を記載しました。推論は標準ライブラリだけで動きます。過去60分が揃うまでは投稿量による補正を行いません。
@@ -82,8 +92,6 @@ console.log(result.action) // wait
 `python benchmarks/replay.py` は合成コメント30、300、512件から4件を抽出する速度と指定した話題の候補残存率を測ります。最終回答の品質は測りません。[Colab用ノートブック](notebooks/train.ipynb) は配布用ソースZIPから重みを再現します。学習用の原稿は training/preferences.txt、評価セットは training/check.jsonl です。
 
 ## 使い方
-
-このREADMEのあるディレクトリで `python -m pip install .` を実行します。[GitHub Releases](https://github.com/sakunokyumei/sodeyomi/releases) で取得したwheelを使う場合は `python -m pip install sodeyomi-0.4.2-py3-none-any.whl` を実行します。
 
 ```python
 from sodeyomi import Comment, State, Timing, tick
