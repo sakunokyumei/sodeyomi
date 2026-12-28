@@ -1,0 +1,7 @@
+recursive-include training *.py *.jsonl *.txt
+recursive-include tests *.py
+include sdk/*.ts sdk/*.json sdk/*.mjs sdk/LICENSE
+recursive-include notebooks *.ipynb
+recursive-include benchmarks *.py
+include MODEL.md
+include examples.jsonl demo.mjs

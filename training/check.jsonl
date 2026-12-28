@@ -1,0 +1,32 @@
+{"domain":"idle","expected":1,"state":{"prefer_questions":false},"comments":[{"text":"おはよー","age":1},{"text":"今日はうちの猫の誕生日です","age":1}]}
+{"domain":"idle","expected":1,"state":{"prefer_questions":false},"comments":[{"text":"ひさしぶり","age":1},{"text":"途中から映像が固まってます","age":1}]}
+{"domain":"idle","expected":0,"state":{"prefer_questions":false},"comments":[{"text":"残業続きで眠れないよ","age":1},{"text":"リアちゃんの服かわいい","age":1,"addressed":true}]}
+{"domain":"idle","expected":2,"state":{"prefer_questions":false},"comments":[{"text":"88888","age":1},{"text":"まじか","age":1},{"text":"初コメです、いつもアーカイブ見てます！","age":1}]}
+{"domain":"idle","expected":0,"state":{"prefer_questions":false},"comments":[{"text":"来週の配信曜日教えてください","age":1},{"text":"明日も仕事だ～","age":1}]}
+{"domain":"idle","expected":null,"state":{"prefer_questions":false},"comments":[{"text":"＠スズ どこで買った？","age":1},{"text":"@ハル 私も知りたい！","age":1}]}
+{"domain":"idle","expected":null,"state":{"prefer_questions":false},"comments":[{"text":"👏👏","age":1},{"text":"なるほど","age":1},{"text":"へえ","age":1}]}
+{"domain":"idle","expected":1,"state":{"prefer_questions":false},"comments":[{"text":"草","age":1},{"text":"how did you learn Japanese?","age":1}]}
+{"domain":"gaming","expected":1,"state":{"prefer_questions":false,"segment":"gaming"},"comments":[{"text":"今日の夕飯どうする？","age":1},{"text":"今のステージ何回目の挑戦？","age":1}]}
+{"domain":"gaming","expected":1,"state":{"prefer_questions":false,"segment":"gaming"},"comments":[{"text":"リアちゃん推しです","age":1,"addressed":true},{"text":"回復アイテムあと何個？","age":1}]}
+{"domain":"gaming","expected":0,"state":{"prefer_questions":false,"segment":"gaming"},"comments":[{"text":"宝箱見逃してない？","age":1},{"text":"別の配信見てくる","age":1}]}
+{"domain":"karaoke","expected":1,"state":{"prefer_questions":false,"segment":"karaoke"},"comments":[{"text":"お疲れ様です！","age":1},{"text":"サビ前のブレス鳥肌たった","age":1}]}
+{"domain":"karaoke","expected":0,"state":{"prefer_questions":false,"segment":"karaoke"},"comments":[{"text":"歌詞覚えるときのコツある？","age":1},{"text":"明日も会える？","age":1}]}
+{"domain":"karaoke","expected":1,"state":{"prefer_questions":false,"segment":"karaoke"},"comments":[{"text":"素敵な歌声","age":1},{"text":"音声がずれてきたよ","age":1}]}
+{"domain":"recent","expected":1,"state":{"prefer_questions":true},"comments":[{"text":"リアちゃん次のゲームは？","age":1,"addressed":true,"recent":true},{"text":"毎朝のルーティンある？","age":1}]}
+{"domain":"recent","expected":1,"state":{"prefer_questions":true},"comments":[{"text":"また会える？","age":1,"recent":true},{"text":"就活の内定もらいました！","age":1}]}
+{"domain":"recent","expected":1,"state":{"prefer_questions":true},"comments":[{"text":"次のグッズは何？","age":1,"recent":true},{"text":"初めまして、今日から見てます！","age":1}]}
+{"domain":"topic","expected":1,"state":{"prefer_questions":true,"topic":"雪だるま作り","continuing":true},"comments":[{"text":"リア今日何する？","age":1,"addressed":true,"similarity":0.402},{"text":"雪だるまの目は何を使うの？","age":1,"similarity":0.756362}]}
+{"domain":"topic","expected":0,"state":{"prefer_questions":true,"topic":"浴衣の帯","continuing":true},"comments":[{"text":"浴衣は何色にする？","age":1,"similarity":0.79562},{"text":"何時に寝る？","age":1,"similarity":0.469595}]}
+{"domain":"topic","expected":1,"state":{"prefer_questions":true,"topic":"プラモデル塗装","continuing":true},"comments":[{"text":"リアの今の気分は？","age":1,"addressed":true,"similarity":0.399845},{"text":"塗装用の筆は何本ある？","age":1,"similarity":0.659578}]}
+{"domain":"topic","expected":1,"state":{"prefer_questions":true,"topic":"和菓子とお茶","continuing":true},"comments":[{"text":"リアは運動得意？","age":1,"addressed":true,"similarity":0.367566},{"text":"和菓子なら大福派です","age":1,"similarity":0.785906}]}
+{"domain":"topic","expected":0,"state":{"prefer_questions":true,"topic":"キャンドル作り","continuing":true},"comments":[{"text":"アロマキャンドルいいよね","age":1,"similarity":0.806397},{"text":"次の衣装いつ公開？","age":1,"similarity":0.412679}]}
+{"domain":"paraphrase","expected":0,"state":{"prefer_questions":false,"topic":"天体観測","continuing":true},"comments":[{"text":"流れ星は見えた？","age":1,"similarity":0.795762},{"text":"甘いものは好きですか","age":1,"similarity":0.539096}]}
+{"domain":"paraphrase","expected":1,"state":{"prefer_questions":false,"topic":"水泳の練習","continuing":true},"comments":[{"text":"ご当地グルメ何が好き？","age":1,"similarity":0.470183},{"text":"クロールで何メートルいける？","age":1,"similarity":0.543198}]}
+{"domain":"paraphrase","expected":1,"state":{"prefer_questions":false,"topic":"春の引っ越し","continuing":true},"comments":[{"text":"ラジオ聞いてる？","age":1,"similarity":0.459659},{"text":"段ボール何箱使った？","age":1,"similarity":0.569174}]}
+{"domain":"paraphrase","expected":0,"state":{"prefer_questions":false,"topic":"パン屋さん巡り","continuing":true},"comments":[{"text":"焼きたてのクロワッサン最高だよね","age":1,"similarity":0.661215},{"text":"犬飼ってる？","age":1,"similarity":0.601297}]}
+{"domain":"paraphrase","expected":1,"state":{"prefer_questions":false,"topic":"音楽制作","continuing":true},"comments":[{"text":"どんな動物が好き？","age":1,"similarity":0.497167},{"text":"メロディと歌詞どちらを先に考える？","age":1,"similarity":0.63645}]}
+{"domain":"offtopic","expected":null,"state":{"prefer_questions":false,"topic":"手編みのセーター","continuing":true},"comments":[{"text":"コンビニ寄って帰るね","age":1,"similarity":0.490228}]}
+{"domain":"offtopic","expected":null,"state":{"prefer_questions":false,"topic":"恐竜の化石","continuing":true},"comments":[{"text":"朝食は何食べた？","age":1,"similarity":0.525072}]}
+{"domain":"offtopic","expected":null,"state":{"prefer_questions":false,"topic":"宇宙ステーション","continuing":true},"comments":[{"text":"新しい洗剤よかったよ","age":1,"similarity":0.473308}]}
+{"domain":"offtopic","expected":null,"state":{"prefer_questions":false,"topic":"エレキベース","continuing":true},"comments":[{"text":"オムライス上手に作れる？","age":1,"similarity":0.502375}]}
+{"domain":"offtopic","expected":null,"state":{"prefer_questions":false,"topic":"サッカー観戦","continuing":true},"comments":[{"text":"最近どの香水買った？","age":1,"similarity":0.498704}]}

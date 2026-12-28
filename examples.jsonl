@@ -1,0 +1,6 @@
+{"timing":{"mic":true},"comments":[{"text":"初見です！"}]}
+{"state":{"topic":"おにぎりの具","continuing":true},"comments":[{"text":"お昼寝してた"},{"text":"おにぎりはツナマヨ派？"}]}
+{"comments":[{"text":"はじめまして！"}]}
+{"state":{"fill":true,"active":7,"spike":true},"timing":{"silence":23}}
+{"screen":[{"kind":"scene_changed"},{"kind":"hp_decreased","danger":true}]}
+{"flair":0.95,"moves":[{"value":0.8,"risk":0.1,"spectacle":0.1},{"value":0.76,"risk":0.2,"spectacle":0.92}]}
