@@ -1,0 +1,30 @@
+{"stream": "validation-0", "packet": {"state": {"topic": "水族館", "continuing": true}, "comments": [{"text": "明日も配信？"}, {"text": "水族館どこ行った？"}]}, "expected": 1}
+{"stream": "validation-0", "packet": {"state": {"topic": "文房具", "continuing": true}, "comments": [{"text": "それどこのブランド？"}, {"text": "新曲いつ？"}]}, "expected": 0}
+{"stream": "validation-0", "packet": {"state": {"topic": "映画祭", "continuing": true}, "comments": [{"text": "やった！"}, {"text": "映画祭のチケット取れた！"}]}, "expected": 1}
+{"stream": "validation-0", "packet": {"state": {"topic": "和菓子", "continuing": true}, "comments": [{"text": "和菓子作った？"}, {"text": "配信いつ？"}]}, "expected": 0}
+{"stream": "validation-0", "packet": {"state": {"topic": "短編小説", "continuing": true}, "comments": [{"text": "好きな食べ物教えて"}, {"text": "どれくらい書いたの？"}]}, "expected": 1}
+{"stream": "validation-0", "packet": {"state": {"topic": "折り紙", "continuing": true}, "comments": [{"text": "晩ご飯なに？"}]}, "expected": null}
+{"stream": "validation-1", "packet": {"state": {}, "comments": [{"text": "最初から見てたよ"}]}, "expected": 0}
+{"stream": "validation-1", "packet": {"state": {}, "comments": [{"text": "今日の声いいね"}]}, "expected": 0}
+{"stream": "validation-1", "packet": {"state": {}, "comments": [{"text": "帰宅したよ", "age": 23}, {"text": "ただいま！"}]}, "expected": 1}
+{"stream": "validation-1", "packet": {"state": {}, "comments": [{"text": "昨日も来てた", "age": 23}]}, "expected": null}
+{"stream": "validation-1", "packet": {"state": {}, "comments": [{"text": "初見です"}]}, "expected": 0}
+{"stream": "validation-1", "packet": {"state": {}, "comments": [{"text": "今来たよ"}, {"text": "音声が小さすぎる"}]}, "expected": 1}
+{"stream": "validation-2", "packet": {"state": {}, "comments": [{"text": "ありがとう", "paid": true}, {"text": "先日の企画楽しかったよ"}]}, "expected": 0}
+{"stream": "validation-2", "packet": {"state": {}, "comments": [{"text": "画面が真っ黒です！"}, {"text": "いつもみてるよ", "paid": true}]}, "expected": 0}
+{"stream": "validation-2", "packet": {"state": {}, "comments": [{"text": "朝だね"}, {"text": "応援してます", "paid": true}]}, "expected": 1}
+{"stream": "validation-2", "packet": {"state": {}, "comments": [{"text": "猫カフェに行ったよ！"}]}, "expected": 0}
+{"stream": "validation-2", "packet": {"state": {}, "comments": [{"text": "お昼は何食べた？", "age": 23}]}, "expected": 0}
+{"stream": "validation-2", "packet": {"state": {}, "comments": [{"text": "衣装かわいい", "age": 23}]}, "expected": 0}
+{"stream": "validation-3", "packet": {"state": {}, "comments": [{"text": "草"}, {"text": "今日もお疲れ様"}]}, "expected": 1}
+{"stream": "validation-3", "packet": {"state": {}, "comments": [{"text": "散歩行ってきたよ！", "age": 23}]}, "expected": 0}
+{"stream": "validation-3", "packet": {"state": {}, "comments": [{"text": "アイス好き？", "age": 23}]}, "expected": 0}
+{"stream": "validation-3", "packet": {"state": {}, "comments": [{"text": "昔も見たよ", "age": 23}]}, "expected": null}
+{"stream": "validation-3", "packet": {"state": {"segment": "gaming"}, "comments": [{"text": "最近好きな本は？"}, {"text": "宝箱発見だね"}]}, "expected": 1}
+{"stream": "validation-3", "packet": {"state": {"segment": "karaoke"}, "comments": [{"text": "何時に起きた？"}, {"text": "ビブラート良かった"}]}, "expected": 1}
+{"stream": "validation-4", "packet": {"state": {"topic": "海釣り", "continuing": true}, "comments": [{"text": "おつかれ", "paid": true}, {"text": "no audio"}]}, "expected": 1}
+{"stream": "validation-4", "packet": {"state": {"topic": "盆栽", "continuing": true}, "comments": [{"text": "それ何年目？"}, {"text": "新曲聴いたよ"}]}, "expected": 0}
+{"stream": "validation-4", "packet": {"state": {"topic": "彫刻", "continuing": true}, "comments": [{"text": "ゲームはするの？"}]}, "expected": null}
+{"stream": "validation-4", "packet": {"state": {"topic": "小旅行", "continuing": true}, "comments": [{"text": "その写真見たいな？"}, {"text": "今週もよろしく"}]}, "expected": 0}
+{"stream": "validation-4", "packet": {"state": {"topic": "新幹線", "continuing": true}, "comments": [{"text": "新幹線なら駅弁は？"}, {"text": "最近どんなゲームしてる？"}]}, "expected": 0}
+{"stream": "validation-4", "packet": {"state": {"topic": "万年筆", "continuing": true}, "comments": [{"text": "明日の予定は？"}, {"text": "万年筆のインクって何色？"}]}, "expected": 1}

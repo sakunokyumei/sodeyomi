@@ -23,17 +23,67 @@ class Timing:
     since_reply: float = 3600.0
     reply_gap: float = 8.0
     silence: float = 0.0
-    dead_air: float = 18.0
+    dead_air: float | None = None
     poll_result: bool = False
     urgent: bool = False
     event: bool = False
     polling: bool = False
+    generating: bool = False
+    playing: bool = False
+    partner: bool = False
+    since_partner: float = 3600.0
+    partner_gap: float = 1.2
+    pause: str = "auto"
+    fill_gap: float = 0.0
+
+    def __post_init__(self):
+        if self.pause not in ("auto", "thought", "joke", "question", "exhausted", "awkward"):
+            raise ValueError("invalid pause")
+        if self.dead_air is not None and self.dead_air < 0:
+            raise ValueError("negative dead_air")
+
+
+def pause_kind(state: State, timing: Timing) -> str:
+    if timing.pause != "auto":
+        return timing.pause
+    last = state.utterances[-1].rstrip() if state.utterances else ""
+    if (last.endswith(("？", "?", "教えて", "どうかな")) and not last.endswith(("でしょ？", "でしょ?"))) or (
+        not last and state.previous[-1:] == ("crowd_question",)
+    ):
+        return "question"
+    if last.endswith(("…", "えーと", "うーん", "えっと")):
+        return "thought"
+    if last.endswith(("笑", "w", "なんでやねん", "かーい！")):
+        return "joke"
+    return "awkward" if state.topic_turns >= 6 and not state.spike else "exhausted"
+
+
+def silence_limit(state: State, timing: Timing = Timing()) -> float:
+    """Seconds after playback ends. A fixed override replaces scene adjustments."""
+    if timing.dead_air is not None:
+        return max(timing.fill_gap, timing.dead_air)
+    base = {"gaming": 8, "karaoke": 10, "asmr": 14}.get(state.segment, 4)
+    kind = pause_kind(state, timing)
+    hot = state.spike or state.pace >= 1
+    if kind == "question":
+        extra = 1 if hot else 3 if state.active >= 2 or state.pace >= .1 else 5
+    elif kind == "thought":
+        extra = 2
+    elif kind in ("awkward", "joke") or hot:
+        extra = -1
+    else:
+        extra = 0
+    return float(max(timing.fill_gap, 3, base + extra))
 
 
 def priority(state: State, timing: Timing) -> Decision | None:
     """Resolve non-negotiable turn constraints before inspecting viewer input."""
     if state.busy or state.segment in ("standby", "brb"):
         return Decision("wait", "busy")
+    if timing.playing or timing.generating:
+        return Decision("wait", "playing" if timing.playing else "generating")
+    if timing.partner or timing.since_partner < timing.partner_gap:
+        return Decision("wait", "partner")
     if timing.mic or not timing.since_owner >= timing.owner_gap:
         return Decision("wait", "owner")
     if timing.poll_result:
@@ -69,14 +119,33 @@ def tick(state: State, timing: Timing, comments: Sequence[Comment] = (),
     forced = priority(state, timing)
     if forced:
         return forced
+    # A transport outage is not a quiet audience. Do not consume stale messages.
+    if not state.connected:
+        return Decision("wait", "disconnected")
+    if comments and (screen or timing.since_reply < timing.reply_gap):
+        from .policy import _report, normalize
+        if any(0 <= c.age <= 12 and _report(normalize(c.text)) for c in comments):
+            alert = decide(comments, replace(state, fill=False))
+            if alert.reason == "technical" and comments[alert.index].age <= 12:
+                return alert
+    fill = state.fill and not timing.polling and timing.silence >= silence_limit(state, timing)
     if timing.since_reply >= timing.reply_gap:
         reaction = screen_reaction(screen)
         if reaction.action == "react":
             return reaction
-    else:
+    elif not fill:
         return Decision("wait", "interval")
-    fill = state.fill and not timing.polling and timing.silence >= timing.dead_air
-    return decide(comments, replace(state, fill=fill))
+    decision = decide(comments, replace(state, fill=fill))
+    if decision.action == "reply" and timing.since_reply < timing.reply_gap:
+        return Decision("wait", "interval")
+    if decision.action != "reply" and timing.since_reply >= timing.reply_gap and not timing.polling:
+        from .director import crowd
+        if state.previous[-1:] != ("vibe_react",) and crowd(comments, state):
+            return Decision("vibe_react", "crowd", emotion="happy", motion="nod")
+    if fill and decision.reason == "uncertain" and state.quality != "careful":
+        from .policy import filler
+        return filler(state)
+    return decision
 
 
 @dataclass(frozen=True, slots=True)

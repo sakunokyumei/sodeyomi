@@ -41,6 +41,21 @@ class State:
     playful: bool = False
     previous: tuple[str, ...] = ()
     related_terms: tuple[str, ...] = ()
+    utterances: tuple[str, ...] = ()  # oldest first, same topic
+    answered: tuple[str, ...] = ()
+    callbacks: tuple[str, ...] = ()
+    personality: str = "balanced"
+    quality: str = "balanced"
+    topic_turns: int = 0
+    pace: float = 0.0  # short horizon expected messages/sec
+    connected: bool = True
+
+    def __post_init__(self):
+        if self.personality not in ("balanced", "gentle", "comic", "dry"):
+            raise ValueError("invalid personality")
+        if self.quality not in ("fast", "balanced", "careful"):
+            raise ValueError("invalid quality")
+
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,9 +76,9 @@ class Candidate:
     reason: str
 
 
-_QUESTION = re.compile(r"\?|ですか|ますか|どう思う|教えて|って何|でしょうか")
+_QUESTION = re.compile(r"\?|¿|[吗嗎]$|나요$|까요$|ですか|ますか|どう思う|教えて|って何|でしょうか")
 _ASK = re.compile(r"(?:\?|でしょうか|ですか|ますか|って何|教えて(?:ください)?|どう思う)[。.!?…w笑\s]*$")
-_WELCOME = re.compile(r"初見(?:です|だよ|で失礼|[!。\s]|$)|初コメ|(?:はじ|初)めまして|初めて来|first time here")
+_WELCOME = re.compile(r"初次见面|第一次来|처음 왔|primera vez aquí|初見(?:です|だよ|で失礼|[!。\s]|$)|初コメ|(?:はじ|初)めまして|初めて来|first time here")
 _NEWS = re.compile(r"(?:合格|卒業|達成|優勝|クリア)(?:した|しました|できた)|受か(?:った|りました)|誕生日(?:です|だよ|[!。]|$)|内定もら|初めて.{1,24}できた|ついに.{1,24}できるようにな")
 _CARE = re.compile(r"落ち込|つらい|しんど|不合格|眠れない|悲しい|疲れ(?:た|ました|ちゃった)|寂しい")
 _TECH = re.compile(
@@ -88,18 +103,67 @@ _GROUPS = (
     "水泳 プール クロール 平泳ぎ 泳ぎ 背泳ぎ",
     "引越 引っ越 荷造り 段ボール 新居 物件",
     "パン屋 ベーカリー クロワッサン バゲット 食パン",
-    "コーヒー 珈琲 エスプレッソ ドリップ 焙煎",
+    "コーヒー 珈琲 エスプレッソ ドリップ 焙煎 coffee espresso 커피",
     "天体 星座 望遠鏡 流れ星 星空",
     "撮影 写真 一眼レフ レンズ カメラ",
-    "歌枠 セトリ セットリスト 歌声 カラオケ",
+    "歌枠 セトリ セットリスト 歌声 カラオケ karaoke setlist 노래",
     "音楽 作曲 歌詞 メロディ 楽曲",
-    "ゲーム 攻略 ボス プレイ 装備",
+    "ゲーム 攻略 ボス プレイ 装備 gaming gameplay 게임",
     "人工知能 機械学習 生成ai llm ニューラル",
-    "料理 レシピ 材料 調味料 調理",
+    "料理 レシピ 材料 調味料 調理 cooking recipe",
+    "目玉焼 目玉やき めだま焼 めだまやき 卵焼 黄身 半熟 白身 friedegg",
+    "醤油 しょうゆ しょう油 ソース 塩胡椒 何かけ なにかけ",
+    "猫 ねこ ネコ にゃんこ cat kitty 고양이",
+    "犬 いぬ イヌ わんこ dog puppy 강아지",
+    "推し活 推し色 ペンライト グッズ アクスタ",
+    "衣装 新衣装 衣裳 outfit costume 服装",
+    "配信機材 オーディオ ミキサー マイク microphone",
+    "睡眠 寝落ち 安眠 眠り 寝つき sleep",
+    "朝食 朝ごはん 朝ご飯 朝メシ モーニング breakfast",
+    "辛さ 激辛 スパイス 唐辛子 スパイシー",
+    "お絵描き イラスト 作画 線画 塗り drawing",
+    "紅茶 ティー アールグレイ 茶葉",
+    "宇宙 銀河 惑星 星雲 galaxy",
+    "配信予定 次枠 次の枠 次の配信 schedule",
+    "イヤホン 耳かき 囁き ささやき バイノーラル asmr whisper",
+    "ラーメン らーめん 拉麺 細麺 替え玉",
+    "寿司 すし 鮨 シャリ",
+    "動物園 パンダ キリン ゾウさん レッサーパンダ 飼育員 zoo",
+    "海の生き物 水族館 イルカ クラゲ ペンギン aquarium",
+    "映画 シネマ movie cinema",
+    "旅行 旅先 観光地 トラベル travel",
+    "配信トラブル 音ズレ ハウリング ノイズ 音割れ",
 )
 _CONCEPTS = {w: f"#{i}" for i, group in enumerate(_GROUPS) for w in group.split()}
-_CONCEPT = re.compile("|".join(map(re.escape, _CONCEPTS)))
-_NEGATED = re.compile(r"(?:ハウリング|反響|二重)(?:は|が)?(?:じゃな|ではな|になってい?な|してい?な|なし|ない)|止まって(?:い)?な|割れて(?:い)?な|途切れて(?:い)?な|ずれて(?:い)?な|ズレて(?:い)?な|直った|治った|解決した|復旧した|戻った|聞こえるようにな")
+_CONCEPT = re.compile("|".join(re.escape(w) for w in sorted(_CONCEPTS, key=len, reverse=True)
+                                if not w.isascii()))
+_REFERENCE = re.compile(r"^(?:それ|その|あれ|あの|そこ|こっち|どっち|いつから|どのくらい|何分|何回|どれくらい|how long\b|what about that\b|그거|那个)")
+_CALLBACK = re.compile(r"さっき|前回|この前|覚えて|例の|またあの|last time|remember")
+_PEER = re.compile(r"^[^\s、,!?。]{1,18}(?:さん|くん|ちゃん)(?:へ|宛|[、, ](?:私も|僕も|わかる|同意|ありがとう))|^>>\d+")
+_JOKE = re.compile(r"なんでやねん|それは草|誰がうまい|ツッコミ|ボケて|かーい|じゃんw|フラグ|大喜利|笑った|lol\b|ㅋㅋ|哈哈")
+_IRONY = re.compile(r"さすが.*(?:ですねー|棒)|[（(]棒(?:読み)?[)）]|/s$|皮肉")
+_TANGENT = re.compile(r"といえば|そういえば|ところで|話変わるけど|関連して|speaking of")
+_BAIT = re.compile(r"荒らしに|連投する|釣られ|反応したら負け|無視できるかな|ragebait")
+_AUDIO = re.compile(r"無音です|声が出ていない|音量が小さ|音ズレ|音ずれ|no sound|audio (?:is )?(?:gone|muted)|声音太小|没有声音|听不到声音|소리가 안|안 들려|sin audio")
+_QUESTION_KEY = re.compile(r"[\s。!?,、~…]+|(?:ですか|ますか|なの|だっけ|かな|です|教えて)(?=[。!?\s]*$)")
+
+
+def question_key(text):
+    return _QUESTION_KEY.sub("", normalize(text).replace("しょうゆ", "醤油")
+                             .replace("何時", "なんじ").replace("何かけ", "なにかけ"))
+
+
+def ignored(c, state, text):
+    if c.paid or c.choice or _report(text):
+        return False
+    if _BAIT.search(text):
+        return True
+    if state.answered and _QUESTION.search(text):
+        key = question_key(text)
+        return bool(key and any(key == question_key(q) for q in state.answered[-16:]))
+    return False
+
+_NEGATED = re.compile(r"音(?:ズレ|ずれ)(?:は|が)?(?:してい?な|なし|ない)|(?:ハウリング|反響|二重)(?:は|が)?(?:じゃな|ではな|になってい?な|してい?な|なし|ない)|止まって(?:い)?な|割れて(?:い)?な|途切れて(?:い)?な|ずれて(?:い)?な|ズレて(?:い)?な|直った|治った|解決した|復旧した|戻った|聞こえるようにな")
 _HYPOTHETICAL = re.compile(r"したら|できたら|したい|すれば|受かったら|もしも|だったら|じゃない|ではない")
 _EXCITED = re.compile(r"眠れない(?:ほど|くらい|ぐらい)(?:楽し|嬉し|ワクワク|わくわく)")
 
@@ -118,9 +182,9 @@ def _care(text: str) -> bool:
 
 
 def _report(text: str) -> bool:
-    if not _TECH.search(text):
+    if not (_TECH.search(text) or _AUDIO.search(text)):
         return False
-    return any(_TECH.search(part) and not _NEGATED.search(part)
+    return any((_TECH.search(part) or _AUDIO.search(part)) and not _NEGATED.search(part)
                for part in re.split(r"[。!?\n]|けど|けれど|ですが", text))
 
 
@@ -138,6 +202,8 @@ def _terms(text: str) -> set[str]:
         if token == "ai":
             terms.add(_CONCEPTS["人工知能"])
         if token.isascii():
+            if token in _CONCEPTS:
+                terms.add(_CONCEPTS[token])
             if len(token) >= 2:
                 terms.add(token)
         elif "ぁ" <= token[0] <= "ん":
@@ -156,6 +222,9 @@ def _eligible(c: Comment, s: State, text: str) -> bool:
         return False
     if text.startswith("!") or (not c.paid and (not text or _SKIP.fullmatch(text))):
         return False
+    if (not c.paid and not c.addressed and _PEER.search(text)
+            and not any(text.startswith(normalize(a)) for a in s.aliases if a.strip())):
+        return False
     if not c.paid and text.startswith("@") and (s.aliases or not c.addressed):
         return any(re.match(r"@" + re.escape(normalize(a)) + r"(?:ちゃん|さん|様|さま)?(?:$|[\s、,!:?。])", text)
                    for a in s.aliases if a.strip())
@@ -164,7 +233,11 @@ def _eligible(c: Comment, s: State, text: str) -> bool:
 
 def features(c: Comment, s: State, text: str, topic: set[str]) -> dict[str, float]:
     question = bool(_QUESTION.search(text))
-    relevant = bool(topic and topic.intersection(_terms(text)))
+    terms = _terms(text) if topic or s.callbacks else set()
+    relevant = bool(topic and not topic.isdisjoint(terms))
+    reference = bool(s.continuing and topic and question and _REFERENCE.search(text))
+    callback = bool(s.callbacks and _CALLBACK.search(text) and any(
+        not terms.isdisjoint(_terms(normalize(x))) for x in s.callbacks[-8:]))
     body = text.removeprefix("@")
     direct = c.addressed or any(
         body.startswith(alias) and not re.match(r"[ァ-ヶa-z]", body[len(alias):])
@@ -187,12 +260,17 @@ def features(c: Comment, s: State, text: str, topic: set[str]) -> dict[str, floa
         "segment": bool((s.segment == "gaming" and _GAME.search(text))
                         or (s.segment == "karaoke" and _SONG.search(text))),
         "reaction": bool(_REACT.fullmatch(text)),
-        "brief": len(text.rstrip("!。?")) < 4,
+        "brief": len(text.rstrip("!。?")) < (3 if question else 4),
         "member": c.member,
         "age": min(c.age / 45.0, 1.0),
         "recent": c.recent,
         "continuing": s.continuing and bool(s.topic),
         "topic": relevant,
+        "reference": reference and not relevant,
+        "callback": callback,
+        "joke": bool(_JOKE.search(text) and not _IRONY.search(text)),
+        "irony": bool(_IRONY.search(text)),
+        "tangent": bool(_TANGENT.search(text) and question),
         "semantic": semantic,
     }
 
@@ -203,8 +281,13 @@ def _utility(values: dict[str, float], weights: dict[str, float]) -> float:
 
 def topic_terms(state: State) -> set[str]:
     terms = _terms(normalize(state.topic))
+    if state.quality != "fast" and state.continuing:
+        for line in state.utterances[-(5 if state.quality == "careful" else 3):]:
+            terms.update(_terms(normalize(line)))
     for related in state.related_terms:
         terms.update(_terms(normalize(related)))
+    if _CONCEPTS["目玉焼"] in terms:
+        terms.add(_CONCEPTS["醤油"])
     return terms
 
 
@@ -232,6 +315,15 @@ def shortlist(comments: Sequence[Comment], state: State, *, viewers=None, keys=N
         raise ValueError("expected a positive limit")
     if any(xs is not None and len(xs) != len(comments) for xs in (viewers, keys)):
         raise ValueError("parallel arrays must match comments")
+    if len(comments) >= 32 and all(c.similarity is None for c in comments):
+        from .prepared import Preparer, shortlist_prepared
+        build = Preparer(state.aliases)
+        return shortlist_prepared(
+            [build(c) for c in comments], state, ages=[c.age for c in comments],
+            viewers=range(len(comments)) if viewers is None else viewers,
+            keys=[normalize(c.text) for c in comments] if keys is None else keys,
+            recent=[c.recent for c in comments], choices=[c.choice for c in comments],
+            seen=seen, limit=limit)
     used = set(seen)
     authors = set()
     result = []
@@ -249,15 +341,21 @@ def shortlist(comments: Sequence[Comment], state: State, *, viewers=None, keys=N
     return result
 
 
+def style_bonus(f, state):
+    joke = {"gentle": -0.4, "comic": 1.6, "dry": 0.8}.get(state.personality, 0.0)
+    return (joke * f["joke"] + (0.7 if state.personality == "gentle" else 0) * f["care"]
+            + (2.2 if state.topic_turns >= 5 and not state.spike else 0) * f["tangent"])
+
+
 def rank(comments: Sequence[Comment], state: State) -> list[Candidate]:
     """Rank already moderated candidates. Indices always refer to the caller's list."""
-    if state.busy or state.segment in ("standby", "brb"):
+    if not state.connected or state.busy or state.segment in ("standby", "brb"):
         return []
     topic = topic_terms(state)
     ranked = []
     for i, c in enumerate(comments):
         text = normalize(c.text)
-        if not _eligible(c, state, text):
+        if not _eligible(c, state, text) or ignored(c, state, text):
             continue
         f = features(c, state, text, topic)
         if c.paid:
@@ -271,7 +369,10 @@ def rank(comments: Sequence[Comment], state: State) -> list[Candidate]:
         if tier < 2:
             reason = max((k for k, v in f.items() if v and CHAT[k] * v > 0 and k != "bias"),
                          key=lambda k: f[k] * CHAT[k], default=reason)
-        ranked.append(Candidate(i, tier, _utility(f, CHAT), reason))
+        score = _utility(f, CHAT) + style_bonus(f, state)
+        if f["technical"] and c.age <= 12:
+            tier, reason = 4, "technical"
+        ranked.append(Candidate(i, tier, round(score, 6), reason))
     # FIFO for support. On a tie prefer the fresher comment, then input order.
     ranked.sort(key=lambda r: (max(1, r.tier), comments[r.index].age if r.tier == 3 else r.score,
                                -comments[r.index].age), reverse=True)
@@ -280,6 +381,8 @@ def rank(comments: Sequence[Comment], state: State) -> list[Candidate]:
 
 def choose(ranked: Sequence[Candidate], state: State) -> Decision:
     """Arbitrate against waiting (utility 0). Review means ask a stronger judge."""
+    if not state.connected:
+        return Decision("wait", "disconnected")
     if state.busy or state.segment in ("standby", "brb"):
         return Decision("wait", "busy")
     if not ranked:
@@ -288,10 +391,13 @@ def choose(ranked: Sequence[Candidate], state: State) -> Decision:
     if top.tier >= 2:
         return Decision("reply", top.reason, top.index)
     gap = top.score - max(0.0, ranked[1].score if len(ranked) > 1 else 0.0)
-    if top.score < -1.0:
+    if top.score < -1.0 or (state.continuing and top.score <= 0 and state.quality != "careful"
+                            and top.reason in ("conversation", "question")):
         return Decision("wait", "weak", margin=round(-top.score, 3))
+    if state.quality != "careful" and top.reason in ("topic", "callback", "reference", "segment") and top.score >= 1.0:
+        return Decision("reply", top.reason, top.index, round(gap, 3))
     if top.score < 0.8 or (gap < 0.55 and top.score < 2.5 and top.reason not in ("welcome", "fresh_ask", "technical")):
-        return Decision("wait" if state.overloaded else "review", "uncertain", margin=round(gap, 3))
+        return Decision("wait" if state.overloaded or state.quality == "fast" else "review", "uncertain", margin=round(gap, 3))
     return Decision("reply", top.reason, top.index, round(gap, 3))
 
 
@@ -314,6 +420,9 @@ def beat_features(s: State, kind: str) -> dict[str, float]:
 def filler(state: State, *, bias: dict[str, float] | None = None) -> Decision:
     if state.busy or not state.fill or state.segment in ("standby", "brb", "ending", "solo"):
         return Decision("wait", "hold")
+    if not state.connected:
+        from dataclasses import replace
+        state = replace(state, active=0, spike=False)
     options = [k for k in KINDS if k not in state.previous[-2:]
                and (k not in ("vibe_react", "crowd_question") or state.active >= 2)
                and (k != "stream_lore" or state.memory)]

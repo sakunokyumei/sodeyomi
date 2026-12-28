@@ -37,7 +37,7 @@ class ReplayTests(unittest.TestCase):
         s = ai.State(aliases=("リア",))
         self.assertNotEqual(ai.decide([ai.Comment("リアクション最高だね")], s).reason, "direct")
         self.assertEqual(ai.decide([ai.Comment("@リア様 質問です")], s).action, "reply")
-        self.assertEqual(ai.tick(ai.State(fill=True), ai.Timing(since_reply=4, silence=4, dead_air=3)).action, "wait")
+        self.assertEqual(ai.tick(ai.State(fill=True), ai.Timing(since_reply=4, silence=4, dead_air=3)).action, "topic_talk")
         self.assertEqual(ai.tick(s, ai.Timing(), [ai.Comment("", paid=True)],
                                  [ai.ScreenEvent("scene_changed")]).action, "reply")
 
@@ -75,7 +75,7 @@ class ReplayTests(unittest.TestCase):
 
     def test_time_boundaries(self):
         s = ai.State(fill=True)
-        t = ai.Timing(silence=18)
+        t = ai.Timing(silence=18, dead_air=18)
         pending = [ai.Comment("いつ来るの？")]
         self.assertEqual(ai.tick(s, replace(t, since_owner=19.99), pending).reason, "owner")
         self.assertEqual(ai.tick(s, replace(t, since_owner=20, since_reply=7.99), pending).reason, "interval")

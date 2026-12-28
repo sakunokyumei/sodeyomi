@@ -1,0 +1,27 @@
+{"stream": "unseen-0", "packet": {"state": {"topic": "花火大会", "continuing": true}, "comments": [{"text": "最近ハマってるゲームは？"}, {"text": "そこって駅から歩ける？"}]}, "expected": 1}
+{"stream": "unseen-0", "packet": {"state": {"topic": "天気予報", "continuing": true}, "comments": [{"text": "それ本当に当たるの？"}, {"text": "今来たよ"}]}, "expected": 0}
+{"stream": "unseen-0", "packet": {"state": {"topic": "登山靴", "continuing": true}, "comments": [{"text": "明日も朝配信ある？"}]}, "expected": null}
+{"stream": "unseen-0", "packet": {"state": {"topic": "陶芸教室", "continuing": true}, "comments": [{"text": "おやつ何食べた？"}, {"text": "陶芸教室の先生も配信見てる？"}]}, "expected": 1}
+{"stream": "unseen-0", "packet": {"state": {"topic": "鉄道模型", "continuing": true}, "comments": [{"text": "どのくらいのサイズ？"}, {"text": "草"}]}, "expected": 0}
+{"stream": "unseen-1", "packet": {"state": {"topic": "刺繍", "continuing": true}, "comments": [{"text": "@みかんさん それは？"}, {"text": "刺繍に何色使った？"}]}, "expected": 1}
+{"stream": "unseen-1", "packet": {"state": {"topic": "金魚", "continuing": true}, "comments": [{"text": "金魚って餌は何回？"}, {"text": "次のゲームは？"}]}, "expected": 0}
+{"stream": "unseen-1", "packet": {"state": {"topic": "サウナ", "continuing": true}, "comments": [{"text": "ファイト", "paid": true}, {"text": "音声が途切れてるよ"}]}, "expected": 1}
+{"stream": "unseen-1", "packet": {"state": {"topic": "雪まつり", "continuing": true}, "comments": [{"text": "応援してます", "paid": true}, {"text": "雪まつり楽しみだね"}]}, "expected": 0}
+{"stream": "unseen-1", "packet": {"state": {"topic": "植物園", "continuing": true}, "comments": [{"text": "みんな晩ご飯何食べた？"}]}, "expected": null}
+{"stream": "unseen-1", "packet": {"state": {"topic": "お弁当", "continuing": true}, "comments": [{"text": "次のゲームいつ？"}, {"text": "お弁当箱どこで買ったの？"}]}, "expected": 1}
+{"stream": "unseen-2", "packet": {"state": {}, "comments": [{"text": "今日も見にきた"}]}, "expected": 0}
+{"stream": "unseen-2", "packet": {"state": {}, "comments": [{"text": "アーカイブ残る？", "age": 23}]}, "expected": 0}
+{"stream": "unseen-2", "packet": {"state": {}, "comments": [{"text": "いま着いたよ", "age": 23}]}, "expected": 0}
+{"stream": "unseen-2", "packet": {"state": {}, "comments": [{"text": "初見詐欺です"}, {"text": "初めて来ました！"}]}, "expected": 1}
+{"stream": "unseen-2", "packet": {"state": {}, "comments": [{"text": "草"}, {"text": "ついに大会で優勝した！"}]}, "expected": 1}
+{"stream": "unseen-2", "packet": {"state": {}, "comments": [{"text": "今北"}, {"text": "マイクがミュート"}]}, "expected": 1}
+{"stream": "unseen-3", "packet": {"state": {"segment": "gaming"}, "comments": [{"text": "いいね"}, {"text": "残弾あと少しだよ"}]}, "expected": 1}
+{"stream": "unseen-3", "packet": {"state": {"segment": "karaoke"}, "comments": [{"text": "お水飲んだ？"}, {"text": "歌詞が心に染みた"}]}, "expected": 1}
+{"stream": "unseen-3", "packet": {"state": {"segment": "asmr"}, "comments": [{"text": "草"}, {"text": "👏"}]}, "expected": null}
+{"stream": "unseen-3", "packet": {"state": {}, "comments": [{"text": "@他の人 何それ？"}, {"text": "처음 왔어요"}]}, "expected": 1}
+{"stream": "unseen-3", "packet": {"state": {}, "comments": [{"text": "没有声音"}, {"text": "祝贺", "paid": true}]}, "expected": 0}
+{"stream": "unseen-3", "packet": {"state": {}, "comments": [{"text": "no sound"}, {"text": "what's your favourite color?"}]}, "expected": 0}
+{"stream": "unseen-4", "packet": {"state": {"topic": "ハーブ園", "continuing": true}, "comments": [{"text": "何食べたの？"}, {"text": "そこって何時まで？"}]}, "expected": 1}
+{"stream": "unseen-4", "packet": {"state": {"topic": "プラネタリウム", "continuing": true}, "comments": [{"text": "何回行った？"}, {"text": "お誕生日いつ？"}]}, "expected": 0}
+{"stream": "unseen-4", "packet": {"state": {"topic": "万華鏡", "continuing": true}, "comments": [{"text": "万華鏡きれい！"}, {"text": "明日もやる？"}]}, "expected": 0}
+{"stream": "unseen-4", "packet": {"state": {"topic": "裁縫", "continuing": true}, "comments": [{"text": "初めてのゲームは？"}]}, "expected": null}

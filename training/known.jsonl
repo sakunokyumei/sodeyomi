@@ -1,0 +1,3 @@
+{"stream": "known-0", "packet": {"state": {"topic": "キャンプ", "continuing": true}, "comments": [{"text": "今日のランチは？"}, {"text": "キャンプ道具はレンタル？"}]}, "expected": 1}
+{"stream": "known-0", "packet": {"state": {"topic": "美術館", "continuing": true}, "comments": [{"text": "いま何時？"}, {"text": "その展示いつまで？"}]}, "expected": 1}
+{"stream": "known-0", "packet": {"state": {"topic": "動物園", "continuing": true}, "comments": [{"text": "パンダも見た？"}, {"text": "今日のご飯は？"}]}, "expected": 0}

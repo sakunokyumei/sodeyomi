@@ -3,5 +3,8 @@ recursive-include tests *.py
 include sdk/*.ts sdk/*.json sdk/*.mjs sdk/LICENSE
 recursive-include notebooks *.ipynb
 recursive-include benchmarks *.py
-include MODEL.md
+include MODEL.md BENCHMARKS.md GUIDE.md
 include examples.jsonl demo.mjs
+
+include sdk/*.cs sdk/*.cpp
+include sodeyomi/demo.*

@@ -1,8 +1,10 @@
 """Loopback only, one bounded JSON snapshot per request."""
+
 import argparse
 import json
 from dataclasses import asdict
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib.resources import files
 
 from .__main__ import dispatch
 
@@ -16,20 +18,45 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def reply(self, status, obj):
-        body = json.dumps(obj, allow_nan=False).encode()
+        return self.send_bytes(status, json.dumps(obj, allow_nan=False).encode(), "application/json")
+
+    def send_bytes(self, status, body, mime):
         self.send_response(status)
-        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Type", mime)
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'",
+        )
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(body)
 
-    def do_POST(self):
-        if self.path != "/v1/decide":
+    def local(self):
+        host = self.headers.get("Host")
+        return host in (
+            f"127.0.0.1:{self.server.server_port}",
+            f"localhost:{self.server.server_port}",
+        ) and ("Origin" not in self.headers or self.headers.get("Origin") == f"http://{host}")
+
+    def do_GET(self):
+        if not self.local():
+            return self.reply(403, {"error": "local_clients_only"})
+        assets = {
+            "/": ("demo.html", "text/html"),
+            "/demo.js": ("demo.js", "text/javascript"),
+            "/demo.css": ("demo.css", "text/css"),
+        }
+        if self.path not in assets:
             return self.reply(404, {"error": "unknown_path"})
-        if self.headers.get("Origin") or self.headers.get("Host") not in (
-            f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}"
-        ):
+        name, mime = assets[self.path]
+        self.send_bytes(200, files("sodeyomi").joinpath(name).read_bytes(), mime + "; charset=utf-8")
+
+    def do_POST(self):
+        if self.path not in ("/v1/decide", "/v1/describe"):
+            return self.reply(404, {"error": "unknown_path"})
+        if not self.local():
             return self.reply(403, {"error": "local_clients_only"})
         if self.headers.get_content_type() != "application/json":
             return self.reply(415, {"error": "expected_json"})
@@ -40,7 +67,7 @@ class Handler(BaseHTTPRequestHandler):
             data = self.rfile.read(size)
             if len(data) != size:
                 raise ValueError
-            result = asdict(dispatch(json.loads(data.decode("utf-8"))))
+            result = asdict(dispatch(json.loads(data.decode("utf-8")), explain=self.path == "/v1/describe"))
         except (TypeError, ValueError, OverflowError, RecursionError):
             return self.reply(400, {"error": "invalid_input"})
         self.reply(200, result)
@@ -50,8 +77,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=8766)
     args = parser.parse_args()
-    with HTTPServer(("127.0.0.1", args.port), Handler) as server:
-        print(f"http://127.0.0.1:{server.server_port}/v1/decide", flush=True)
+    with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
+        print(f"http://127.0.0.1:{server.server_port}/", flush=True)
         server.serve_forever()
 
 

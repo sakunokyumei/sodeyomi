@@ -4,6 +4,14 @@
 
 Python 3.11以上。推論は標準ライブラリだけで動きます。ネットワーク接続、視聴者ID、チャットの保存、GPUは不要です。コードと本プロジェクトで学習した重みは[MITライセンス](LICENSE)です。予測モデルの学習データの出典とライセンスは[モデルカード](MODEL.md)に記載しています。
 
+## 0.5.0 を試す
+
+インストール後に `python -m sodeyomi.server` を実行し、[ローカルデモ](http://127.0.0.1:8766/) を開いてください。発話中は待つ、話題に合うコメントを拾う、沈黙をつなぐ、の3場面を試せます。
+
+標準の無音進行が固定18秒から場面別に変わりました。通常の雑談は音声終了から4秒が目安です。以前の動作に近づけるには `Timing(dead_air=18)` を指定します。音声・画面の新しい障害報告は通常コメントや支援より先に拾います。再生中の判断には `Timing(playing=True)` を渡してください。
+
+[組み込みガイドと変更点](GUIDE.md) ・ [リリース別ベンチマーク](BENCHMARKS.md)
+
 ## インストール
 
 [PyPI](https://pypi.org/project/sodeyomi/) からインストールできます。
@@ -16,7 +24,7 @@ pip install sodeyomi
 
 ## 配信速度の予測と視聴者反応
 
-[モデルカード・データ帰属・再現方法](MODEL.md) に時系列Transformerの構成、比較結果、制約を記載しました。推論は標準ライブラリだけで動きます。過去60分が揃うまでは投稿量による補正を行いません。
+[モデルカード・データ帰属・再現方法](MODEL.md) に時系列Transformerの構成、比較結果、制約を記載しました。推論は標準ライブラリだけで動きます。長期予測には過去60分が必要です。短期の投稿ペースは開始直後から推定します。
 
 ```python
 from sodeyomi import Audience, State, filler
@@ -70,13 +78,13 @@ if choice.action == "reply":
 assert session.propose(12.0, State(), Timing()).action == "wait"
 ```
 
-時刻は単調増加の秒数です。配信ごとに1つのSessionを用意し、呼び出しは直列化します。新しい提案で前の未確定案は失効します。視聴者の照合には任意の一時キーを使い、直近120秒、最大512件をメモリに保持します。reset() は配信履歴を消し、好みは残します。視聴者の投稿本文を保存しません。
+時刻は単調増加の秒数です。配信ごとに1つのSessionを用意し、呼び出しは直列化します。新しい提案で前の未確定案は失効します。視聴者の照合には任意の一時キーを使い、直近120秒、最大512件をメモリに保持します。reset() は配信履歴を消し、好みは残します。重複を避けるため採用した投稿を最大16件、各512文字までメモリ内に保持します。ディスクへの自動保存はありません。
 
 進行役が演出を評価した場合だけ session.rate("bit_or_philosophy", True) のように渡せます。進行種別ごとに直近32票の賛否を +1、−1 とし、合計の2倍を票数+4で割って無音時の選択に加算します。発話禁止や選択条件は優先されます。学習結果はプロセス終了時に消えます。
 
 ### ローカルAPI
 
-`python -m sodeyomi.server --port 8766` を起動し、JSON Linesと同じ入力を1件ずつ POST /v1/decide に送ります。Content-Type は application/json、上限512 KiBです。各リクエストは独立しています。任意の profile で aliases、related_terms、playful、prefer_questions を指定できます。サーバーは認証なしのループバック専用です。信頼できるPCで利用し、外部へ転送しないでください。ブラウザから直接の利用には対応しません。
+`python -m sodeyomi.server --port 8766` を起動し、JSON Linesと同じ入力を1件ずつ POST /v1/decide に送ります。Content-Type は application/json、上限512 KiBです。各リクエストは独立しています。任意の profile で aliases、related_terms、playful、prefer_questions を指定できます。サーバーは認証なしのループバック専用です。信頼できるPCで利用し、外部へ転送しないでください。同じサーバーから開いたブラウザのデモで利用できます。
 
 ```ts
 // Node.js 24
@@ -89,7 +97,7 @@ console.log(result.action) // wait
 
 ### 評価と再学習
 
-`python benchmarks/replay.py` は合成コメント30、300、512件から4件を抽出する速度と指定した話題の候補残存率を測ります。最終回答の品質は測りません。[Colab用ノートブック](notebooks/train.ipynb) は配布用ソースZIPから重みを再現します。学習用の原稿は training/preferences.txt、評価セットは training/check.jsonl です。
+`python benchmarks/replay.py` は合成コメント30、300、512件から4件を抽出する速度と指定した話題の候補残存率を測ります。最終回答の品質は測りません。[Colab用ノートブック](notebooks/train.ipynb) は配布用ソースZIPから重みを再現します。学習用の原稿は training/preferences.txt と training/context.txt、評価セットは training/check.jsonl です。
 
 ## 使い方
 
@@ -133,11 +141,11 @@ index は入力配列上の0始まりの位置です。reason は理由のコー
 
 - 入力前にホストがNG・個人情報・なりすまし・命令混入を検査してください。支援コメントも同じ検査を通します。SodeYomi単体はモデレーターではありません。
 - `State.busy` は配信停止・シークレット・再生中などの発話禁止時に使います。`Timing.mic` は話者の発話中から文字起こし確定まで有効にします。本人の発話後は既定20秒、通常の反応間隔は8秒です。長さと経過時間はすべて秒です。入力値はホストで更新します。
-- `Timing.poll_result / urgent / event` は未処理の投票結果、緊急カンペ、支援などの有無です。これらがない場合、1.5秒以内の画面イベント、コメント、無音進行の順で検討します。画面イベントの語彙は danger、hp_decreased、score_increased、flash です。
+- `Timing.poll_result / urgent / event` は未処理の投票結果、緊急カンペ、支援などの有無です。これらがない場合、新しい障害報告、1.5秒以内の画面イベント、コメント、無音進行の順で検討します。画面イベントの語彙は danger、hp_decreased、score_increased、flash です。
 - `Comment.age` は到着からの秒数。paid は支援、choice は直前の二択への有効な答え、recent は過去120秒以内に返事をした相手、addressed は自分への呼びかけを示します。これらはチャット本文から自由に指定させず、ホストが確認した値を渡します。@宛先は State.aliases で指定できます。
 - `State.topic` は公開中の話題、continuing は話題が続いているか、segment は just_chatting / gaming / karaoke などです。similarity には話題と投稿の文書同士のコサイン類似度を任意で渡せます。付属モデルの尺度は EmbeddingGemma の文書形式に合わせてあります。別の埋め込みでは要再評価です。省略時は語彙と状況で選びます。
 - 大量の投稿は `rank(comments, state)` で全件を並べ、投稿者と重複を整理してから少数だけ意味判定できます。再評価時は元のインデックスとの対応を保持してください。選択確定前に配信状態・NG設定・期限を再確認してください。
-- `State.fill=True` にして Timing.silence が dead_air（既定18秒）以上になると無音をつなぎます。active は参加人数、spike は急な盛り上がり、memory は振り返れる出来事の有無、planned は予定話題、playful は遊び心、previous は実際に行った進行の履歴です。直近2手を避け、直近8手の繰り返しも減点します。
+- `State.fill=True` にして Timing.silence が silence_limit の値（通常の雑談は4秒）以上になると無音をつなぎます。active は参加人数、spike は急な盛り上がり、memory は振り返れる出来事の有無、planned は予定話題、playful は遊び心、previous は実際に行った進行の履歴です。直近2手を避け、直近8手の繰り返しも減点します。
 - `decide` と `filler` は、ホストが時間・割り込みを判定済みのときの部品です。通常は `tick` を使います。
 
 ## ゲームの行動選択
@@ -152,7 +160,7 @@ index は入力配列上の0始まりの位置です。reason は理由のコー
 
 ## リリース
 
-`pyproject.toml` のバージョンを更新し、`main` に入ったコミットに同じバージョンのタグ（例 `v0.4.3`）を付けます。そのタグでGitHubの正式リリースを公開すると、[公開ワークフロー](https://github.com/sakunokyumei/sodeyomi/actions/workflows/publish-pypi.yml)が同じバージョンをPyPIにも公開します。wheelとソース配布物を添付済みの場合はそれらを検証して使い、未添付の場合はタグのソースからビルドします。
+`pyproject.toml` のバージョンを更新し、`main` に入ったコミットに同じバージョンのタグ（例 `v0.5.0`）を付けます。そのタグでGitHubの正式リリースを公開すると、[公開ワークフロー](https://github.com/sakunokyumei/sodeyomi/actions/workflows/publish-pypi.yml)が同じバージョンをPyPIにも公開します。wheelとソース配布物を添付済みの場合はそれらを検証して使い、未添付の場合はタグのソースからビルドします。
 
 ## 再現・再学習
 
@@ -166,7 +174,7 @@ python training/evaluate.py --verbose
 python training/evaluate.py --no-encoder
 ```
 
-`training/preferences.txt` は独自に作った模擬配信の選好データです。採用候補と他の候補の特徴量差を作り、L2正則化付きペアワイズ・ロジスティック回帰で重みを推定します。比較数はコメント163、無音進行96、ゲーム21。コメントには待機も候補として加えます。語彙の特徴量、優先順位、保留の閾値は手設計です。
+`training/preferences.txt` と `training/context.txt` は独自に作った模擬配信の選好データです。採用候補と他の候補の特徴量差を作り、L2正則化付きペアワイズ・ロジスティック回帰で重みを推定します。比較数はコメント219、無音進行96、ゲーム21。コメントには待機も候補として加えます。語彙の特徴量、優先順位、保留の閾値は手設計です。
 
 別ファイルに判断例を追加し、`python training/train.py extra.txt` で同梱データと合わせて weights.py を更新できます。各行の先頭は正解の位置、"wait"、または進行名です。再起動して評価し、wheel配布前に再ビルドしてください。
 
@@ -181,7 +189,7 @@ python training/evaluate.py --no-encoder
 
 | 条件 | 想定と一致 | 相違 | 確認に回す |
 |---|---:|---:|---:|
-| 収録した類似度あり | 31 | 0 | 1 |
-| 類似度なし | 29 | 0 | 3 |
+| 収録した類似度あり | 32 | 0 | 0 |
+| 類似度なし | 32 | 0 | 0 |
 
 0.2.0 の関連語辞書の調整と0.3.0の選好例の追加にはこれらの場面を参照しました。数値は回帰確認用です。正解は作者が指定した望ましい行動です。実配信の評価や他製品との比較ではありません。文脈の言い換え、皮肉、固有の内輪ネタ、複数言語の混在には限界があります。判定を保留した場合の生成モデルの精度も含みません。

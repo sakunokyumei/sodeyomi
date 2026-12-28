@@ -1,6 +1,17 @@
 """SodeYomi — local action selection for virtual livestream hosts."""
 from .audience import Audience, forecast
-from .live import Move, ScreenEvent, Timing, play, priority, screen_reaction, tick
+from .director import Direction, describe
+from .live import (
+    Move,
+    ScreenEvent,
+    Timing,
+    pause_kind,
+    play,
+    priority,
+    screen_reaction,
+    silence_limit,
+    tick,
+)
 from .policy import (
     Candidate,
     Comment,
@@ -18,6 +29,7 @@ from .prepared import Prepared, Preparer, prepare, shortlist_prepared
 from .session import Profile, Session
 
 __all__ = [
+    "Direction", "describe", "pause_kind", "silence_limit",
     "Audience",
     "Candidate",
     "Comment",

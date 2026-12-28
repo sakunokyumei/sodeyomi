@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SodeYomi | 判断デモ</title><link rel="stylesheet" href="/demo.css"><script defer src="/demo.js"></script></head>
+<body><main><header><strong>SodeYomi</strong><span>LOCAL DEMO　/　0.5.0</span></header>
+<h1>いま、どのコメントを拾う？</h1><p>配信の状況と模擬コメントを変えて、次の行動を確かめてください。</p>
+<nav><button data-mode="hold">01　話している間</button><button data-mode="reply">02　話し終えたら</button><button data-mode="fill">03　コメントが止まったら</button></nav>
+<section><form><div class="line"><label>配信内容<select id="scene"><option value="just_chatting">雑談</option><option value="gaming">ゲーム</option><option value="karaoke">歌枠</option><option value="asmr">ASMR</option></select></label>
+<label>話題<input id="topic" value="目玉焼き"></label></div>
+<label>模擬コメント　/　1行に1件<textarea rows="5" id="chat" maxlength="3000"></textarea></label>
+<label>再生終了後の無音　<output id="elapsed"></output><input id="time" type="range" min="0" max="20" step=".5"></label>
+<label><input id="playing" type="checkbox"> 音声を再生中</label></form>
+<article aria-live="polite"><small>次の行動</small><h2 id="action"></h2><strong id="why"></strong><p id="detail"></p><ol id="rank"></ol></article></section>
+<footer>参加者3人を想定したシミュレーションです。入力はこのPCのPythonで処理し、保存しません。</footer></main></body></html>

@@ -49,6 +49,8 @@ class Audience:
 
     def __init__(self):
         self._bins = {}
+        self._seconds = {}
+        self._began = None
         self._start = None
         self._minute = None
         self.prediction = None
@@ -56,6 +58,10 @@ class Audience:
         self._votes = {k: deque(maxlen=24) for k in KINDS}
 
     def _advance(self, now):
+        if self._began is None:
+            self._began = now
+        if len(self._seconds) > 60:
+            self._seconds = {k: v for k, v in self._seconds.items() if k > now - 60}
         minute = int(now // 60)
         if self._minute is None:
             self._start = minute + 1
@@ -83,6 +89,9 @@ class Audience:
     def observe(self, now, viewer, reaction="", *, timestamp=None):
         self._advance(now)
         at = now if timestamp is None else min(now, timestamp)
+        if at >= now - 60:
+            sec = math.floor(at)
+            self._seconds[sec] = min(10**6, self._seconds.get(sec, 0) + 1)
         minute = int(at // 60)
         if minute >= self._minute - 60:
             self._bins[minute] = min(10**9, self._bins.get(minute, 0) + 1)
@@ -95,10 +104,22 @@ class Audience:
             ):
                 votes.setdefault(viewer, -1 if reaction == "confused" else 1)
 
+    def pace(self, now):
+        """Adaptive rate in messages/s. Blend 5 s, 30 s and long-range estimates."""
+        self._advance(now)
+        dt = max(1, now - self._began + 1)
+        def window(width):
+            return sum(v for t, v in self._seconds.items()
+                       if 0 <= math.floor(now) - t < width) / min(width, dt)
+        fast, slow = window(5), window(30)
+        prior = slow if self.prediction is None else self.prediction / 60
+        return (.6 * fast + .3 * slow + .1 * prior) * min(1, dt / 5)
+
     def bias(self, now):
         self._advance(now)
         adjustment = {
-            k: 0.8 * sum(v) / (len(v) + 4) for k, v in self._votes.items() if v
+            k: 0.8 * sum(x * .92**i for i, x in enumerate(reversed(v)))
+            / (4 + sum(.92**i for i in range(len(v)))) for k, v in self._votes.items() if v
         }
         if self.prediction is not None:
             # Only change the relative appeal of asking the audience.

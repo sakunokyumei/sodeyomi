@@ -9,7 +9,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
 from .policy import (
+    _CALLBACK,
     _GAME,
+    _REFERENCE,
     _SKIP,
     _SONG,
     _TEMPLATE,
@@ -20,7 +22,10 @@ from .policy import (
     _terms,
     _utility,
     features,
+    ignored,
     normalize,
+    question_key,
+    style_bonus,
     topic_terms,
 )
 
@@ -38,6 +43,14 @@ class Prepared:
     game: bool
     song: bool
     static: float
+    technical: bool
+    reference: bool
+    callback: bool
+    joke: bool
+    care: bool
+    tangent: bool
+    key: str
+    bait: bool
 
 
 def prepare(comment: Comment, aliases: tuple[str, ...] = ()) -> Prepared:
@@ -85,17 +98,9 @@ class Preparer:
             return p
         terms = p.terms.difference("0" * len(d) for d in digits if len(d) >= 2)
         terms = terms.union(d for d in digits if len(d) >= 2)
-        return Prepared(
-            p.paid,
-            p.aliases,
-            p.allowed,
-            p.template,
-            terms,
-            p.question,
-            p.game,
-            p.song,
-            p.static,
-        )
+        return Prepared(p.paid, p.aliases, p.allowed, p.template, terms, p.question, p.game,
+                        p.song, p.static, p.technical, p.reference, p.callback, p.joke, p.care,
+                        p.tangent, text if p.key else "", p.bait)
 
 
 def _prepare(comment, aliases, text):
@@ -118,6 +123,12 @@ def _prepare(comment, aliases, text):
         bool(_GAME.search(text)),
         bool(_SONG.search(text)),
         _utility(values, CHAT),
+        values["technical"],
+        bool(values["question"] and _REFERENCE.search(text)),
+        bool(_CALLBACK.search(text)),
+        values["joke"], values["care"], values["tangent"],
+        text if values["question"] else "",
+        ignored(replace(c, choice=False) if c.choice else c, state, text),
     )
 
 
@@ -138,12 +149,15 @@ def shortlist_prepared(
         raise ValueError("expected positive limit")
     if any(len(arr) != len(posts) for arr in (ages, viewers, keys, recent, choices)):
         raise ValueError("parallel arrays must match posts")
-    if state.busy or state.segment in ("standby", "brb"):
+    if not state.connected or state.busy or state.segment in ("standby", "brb"):
         return []
     terms = topic_terms(state)
     continuing = CHAT["continuing"] if state.continuing and state.topic else 0.0
     gaming = state.segment == "gaming"
     singing = state.segment == "karaoke"
+    answered = {question_key(q) for q in state.answered[-16:]} - {""}
+    callbacks = [_terms(normalize(x)) for x in state.callbacks[-8:]]
+    style = state.personality != "balanced" or state.topic_turns >= 5
     ranked = []
     for i, p in enumerate(posts):
         if p.aliases != state.aliases:
@@ -151,7 +165,10 @@ def shortlist_prepared(
         age = ages[i]
         if not p.allowed or not 0 <= age <= state.max_age or not math.isfinite(age):
             continue
-        tier = 3 if p.paid else 2 if choices[i] and age <= 35 else 1
+        if not (p.paid or choices[i]) and (p.bait or (
+                answered and p.key and not p.technical and question_key(p.key) in answered)):
+            continue
+        tier = 4 if p.technical and age <= 12 else 3 if p.paid else 2 if choices[i] and age <= 35 else 1
         score = p.static
         if state.prefer_questions and p.question and age <= 25:
             score += CHAT["fresh_ask"]
@@ -163,7 +180,13 @@ def shortlist_prepared(
         score += continuing
         if terms and not p.terms.isdisjoint(terms):
             score += CHAT["topic"]
-        ranked.append((-tier, -age if p.paid else -score, age, i))
+        elif terms and state.continuing and p.reference:
+            score += CHAT["reference"]
+        if p.callback and any(not p.terms.isdisjoint(x) for x in callbacks):
+            score += CHAT["callback"]
+        if style:
+            score += style_bonus({"joke": p.joke, "care": p.care, "tangent": p.tangent}, state)
+        ranked.append((-tier, -age if tier == 3 else -round(score * 1_000_000), age, i))
     ranked.sort()
     templates, authors, used = set(), set(), set(seen)
     result, later = [], []

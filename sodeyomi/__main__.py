@@ -30,20 +30,22 @@ def _read(cls, data):
             raise TypeError
         elif field.type == "tuple[str, ...]" and (
             not isinstance(value, (list, tuple)) or len(value) > 32
-            or not all(isinstance(x, str) and len(x) <= 100 for x in value)
+            or not all(isinstance(x, str) and len(x) <= (512 if field.name in ("utterances", "answered") else 100) for x in value)
         ):
             raise TypeError("short string array required")
         if field.type in ("int", "float") and value < 0:
             raise ValueError
-        if field.type == "float | None" and not -1 <= value <= 1:
+        if field.name == "similarity" and not -1 <= value <= 1:
             raise ValueError
     return obj
 
 
-def dispatch(packet):
+def dispatch(packet, *, explain=False):
     if not isinstance(packet, dict):
         raise TypeError
     if "moves" in packet:
+        if explain:
+            raise ValueError("direction requires a stream snapshot")
         if (packet.keys() - {"moves", "flair", "danger"} or not isinstance(packet["moves"], list)
                 or len(packet["moves"]) > 512):
             raise ValueError
@@ -55,7 +57,8 @@ def dispatch(packet):
         if key in packet and (not isinstance(packet[key], list) or len(packet[key]) > 512):
             raise ValueError
     state = _read(Profile, packet.get("profile", {})).apply(_read(State, packet.get("state", {})))
-    return tick(state, _read(Timing, packet.get("timing", {})),
+    from .director import describe
+    return (describe if explain else tick)(state, _read(Timing, packet.get("timing", {})),
                 [_read(Comment, x) for x in packet.get("comments", [])],
                 [_read(ScreenEvent, x) for x in packet.get("screen", [])])
 

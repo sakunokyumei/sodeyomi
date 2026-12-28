@@ -1,4 +1,6 @@
-# SodeYomi 0.4.1 — audience forecast
+# SodeYomi 0.5.0 — model card
+
+## Audience forecast (unchanged since 0.4.1)
 
 Training source: [TwitchChat](https://osf.io/39ev7/) by Charles Ringer, Mihalis A. Nicolaou and James Alfred Walker (2020), [paper](https://doi.org/10.1609/aiide.v16i1.7439). The original project and the [pinned Hugging Face distribution](https://huggingface.co/datasets/Michielo/twitchchat/tree/078d1738a6a67b2ae9136b5635d7bc3b14e31721) identify the dataset as [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
@@ -37,3 +39,13 @@ Offline windows drawn from long Twitch streams may not represent Japanese VTuber
 ## Online feedback
 
 One Audience per stream. Call bias(now) periodically with seconds; record each eligible chat via observe(now, ephemeral_key, reaction). Mark a delivered filler via performed(now, kind). Cancel on interruption. Over 20 seconds only the first recognized reaction per viewer counts, at most 128 viewers and at least three. Heart, applause and laughter score +1 and confusion scores −1. These are noisy proxies. The most recent 24 qualified windows per action contribute a bounded, shrunk bias. No automatic update to global weights, no text retention. Use filler(state, bias=audience.bias(now)). Hard constraints still apply. There is no attribution guarantee when multiple events overlap.
+
+## Short-term feedback and ranking in 0.5.0
+
+Qualified windows use a decay factor of 0.92 per earlier window, with four neutral pseudo-votes. The hand-set pace estimator blends counts from 5 seconds, 30 seconds and the long forecast when available. Without that forecast the 30-second estimate supplies its share. A host connection flag distinguishes dropout from an idle audience.
+
+The chat ranker uses 219 pairwise comparisons from original synthetic preferences. No human streamer choices, viewer identities or streams were collected for this update. Training uses NumPy, inference uses the standard library. The timing rules, multilingual expressions, performance direction, humor and clip scores are heuristics. They do not measure viewer retention.
+
+A separate synthetic validation file contains 30 snapshots. For each reply score band with at least three observations, confidence is (agreements + 1) / (replies + 2). It is unavailable outside supported bands. The small sample and different band sizes can yield non-monotonic estimates. Validation yielded 24 replies across three supported bands. On 27 additional synthetic snapshots from five disjoint simulated stream IDs and 15 explicit topic names absent from training and validation, 26 choices agreed, one was deferred, and none disagreed. The Brier score of 0.01121 covers only 22 replies. No estimates for wait or review were included. Three other snapshots with seen topics are regression fixtures, including a zoo example used to improve the vocabulary. These tests use authored examples, not independent audience evidence.
+
+Reproduce with `python training/train.py --check`, `python training/slates.py --check` and `python -m sodeyomi.replay training/unseen.jsonl`. Personal training should use a fresh disjoint validation set. See GUIDE.md for input fields, limitations and privacy.

@@ -1,10 +1,12 @@
 """Per-stream clock, bounded exposure history and opt-in host preferences."""
+
 from __future__ import annotations
 
 import math
 from collections import deque
 from dataclasses import dataclass, replace
 
+from .audience import Audience
 from .live import tick
 from .policy import KINDS, Decision, State
 
@@ -16,11 +18,19 @@ class Profile:
     aliases: tuple[str, ...] = ()
     related_terms: tuple[str, ...] = ()
 
+    personality: str = "balanced"
+    quality: str = "balanced"
+
     def apply(self, state: State) -> State:
-        return replace(state, playful=self.playful or state.playful,
-                       prefer_questions=self.prefer_questions or state.prefer_questions,
-                       aliases=state.aliases or self.aliases,
-                       related_terms=state.related_terms or self.related_terms)
+        return replace(
+            state,
+            playful=self.playful or state.playful or self.personality == "comic",
+            personality=self.personality if self.personality != "balanced" else state.personality,
+            quality=self.quality if self.quality != "balanced" else state.quality,
+            prefer_questions=self.prefer_questions or state.prefer_questions,
+            aliases=state.aliases or self.aliases,
+            related_terms=state.related_terms or self.related_terms,
+        )
 
 
 class Session:
@@ -32,6 +42,13 @@ class Session:
         self.reset()
 
     def reset(self):
+        self.audience = Audience()
+        self._answered = deque(maxlen=16)
+        self._speech = deque(maxlen=5)
+        self._topics = deque(maxlen=8)
+        self._topic = ""
+        self._turns = 0
+        self._partner = self._audio = -math.inf
         self._seen = deque(maxlen=512)
         self._beats = deque(maxlen=8)
         self._last = self._owner = self._now = -math.inf
@@ -50,30 +67,80 @@ class Session:
             raise ValueError("expected a beat and boolean feedback")
         self._votes[kind].append(1 if liked else -1)
 
-    def propose(self, now, state, timing, comments=(), screen=(), *, viewers=()):
+    def preferences(self):
+        """A JSON-compatible channel profile of explicit votes only."""
+        return {kind: list(votes) for kind, votes in self._votes.items() if votes}
+
+    def load_preferences(self, votes):
+        if not isinstance(votes, dict) or votes.keys() - self._votes.keys():
+            raise ValueError("invalid preference kinds")
+        if any(not isinstance(xs, list) or len(xs) > 32 or any(type(x) is not int or x not in (-1, 1)
+               for x in xs) for xs in votes.values()):
+            raise ValueError("invalid preference votes")
+        self._votes = {k: deque(votes.get(k, []), maxlen=32) for k in KINDS}
+
+    def observe(self, now, viewer, reaction="", *, timestamp=None):
+        """Call once per incoming message, never once per snapshot."""
+        self._advance(now)
+        self.audience.observe(now, viewer, reaction, timestamp=timestamp)
+
+    def playback_ended(self, now, utterance=""):
+        self._advance(now)
+        self._audio = now
+        if utterance:
+            self._speech.append(utterance[-512:])
+
+    def propose(self, now, state, timing, comments=(), screen=(), *, viewers=(), explain=False):
         self._advance(now)
         self._pending = None
+        if timing.partner:
+            self._partner = now
+        if timing.playing or timing.generating:
+            self._audio = now
         if timing.mic:
             self._owner = now
         if viewers and len(viewers) != len(comments):
             raise ValueError("viewer keys must align with comments")
-        timing = replace(timing, since_owner=min(timing.since_owner, now-self._owner),
-                         since_reply=min(timing.since_reply, now-self._last),
-                         silence=min(timing.silence, now-max(self._owner, self._last)))
+        timing = replace(
+            timing,
+            since_owner=min(timing.since_owner, now - self._owner),
+            since_reply=min(timing.since_reply, now - self._last),
+            since_partner=min(timing.since_partner, now - self._partner),
+            silence=min(timing.silence, now - max(self._owner, self._last, self._audio, self._partner)),
+        )
         state = self.profile.apply(state)
-        state = replace(state, previous=(*state.previous, *self._beats)[-8:])
+        same = state.topic == self._topic
+        state = replace(
+            state,
+            previous=(*state.previous, *self._beats)[-8:],
+            topic_turns=max(state.topic_turns, self._turns if same else 0),
+            utterances=state.utterances or (tuple(self._speech) if same else ()),
+            answered=state.answered
+            + tuple(q for t, k, q in self._answered if k == state.topic and now - t < 180),
+            callbacks=state.callbacks or tuple(self._topics),
+            pace=max(state.pace, self.audience.pace(now)),
+        )
         recent = {key for _, key in self._seen}
         if viewers:
-            comments = [replace(c, recent=True) if key in recent else c
-                        for key, c in zip(viewers, comments)]
+            comments = [
+                replace(c, recent=True) if key in recent else c for key, c in zip(viewers, comments)
+            ]
         result = tick(state, timing, comments, screen)
-        if result.action in KINDS:
+        if result.action in KINDS and result.reason == "silence":
             from .policy import filler
+
             bias = {k: 2 * sum(v) / (len(v) + 4) for k, v in self._votes.items()}
+            for k, v in self.audience.bias(now).items():
+                bias[k] += v
             result = filler(state, bias=bias)
         if result.action not in ("wait", "review"):
             key = viewers[result.index] if viewers and result.action == "reply" else None
-            self._pending = result, key
+            text = comments[result.index].text if result.action == "reply" else ""
+            self._pending = result, key, text, state.topic
+        if explain:
+            from .director import describe
+
+            return describe(state, timing, comments, screen, result=result)
         return result
 
     def commit(self, decision: Decision, now: float):
@@ -81,7 +148,16 @@ class Session:
         self._advance(now)
         if self._pending is None or decision is not self._pending[0]:
             raise ValueError("stale or non-executable decision")
-        _, key = self._pending
+        _, key, text, topic = self._pending
+        if topic != self._topic:
+            if self._topic:
+                self._topics.append(self._topic)
+            self._topic, self._turns = topic, 0
+            self._speech.clear()
+        self._turns += 1
+        if text:
+            self._answered.append((now, topic, text[:512]))
+        self.audience.performed(now, decision.action)
         self._pending = None
         self._last = now
         if key:

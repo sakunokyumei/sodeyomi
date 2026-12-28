@@ -8,7 +8,7 @@ class SessionTests(unittest.TestCase):
     def setUp(self):
         self.s = Session()
         self.state = State(fill=True)
-        self.t = Timing(silence=90)
+        self.t = Timing(silence=90, dead_air=18)
 
     def test_cancel(self):
         a = self.s.propose(0, self.state, self.t)
