@@ -1,4 +1,4 @@
-# SodeYomi 0.5.1　配信への組み込み
+# SodeYomi 0.6.0　配信への組み込み
 
 ## 最初に試す
 
@@ -114,7 +114,7 @@ python training/slates.py --training-log /private/approved.jsonl --validation /p
 - JSON Linesで長すぎる行は読み飛ばし、次の行から再開します。HTTPは同時8接続までで混雑時は503です。ホストは最新の入力から再判断します。
 - Unity例は配信ごとに `new SodeYomiClient.Channel()` を作り、`StartCoroutine(channel.Decide(json, count, stillAllowed, complete))` を呼びます。停止時は `channel.Cancel()`。Unreal例は `RequestSodeYomi(snapshot, current, count, stillAllowed, complete)`。current は要求世代とホストの生存を確認し、count は行動に対応する現在の配列長を返します。stillAllowed では既知の行動、元の投稿や手の同一性、発話可否、期限、権限を再検査してください。古い要求の通知は破棄します。これらのサンプルの呼び出し形式は旧版から変わりました。
 
-## 文脈判断の試験導入（開発ブランチ）
+## 0.6.0 の文脈判断
 
 配信セッションなら `Profile(contextual=True)`、スナップショット単位なら `State(contextual=True)` で有効にします。JSON Lines と HTTP では `profile.contextual` または `state.contextual` を `true` にします。既定値は `false` で、従来の呼び出しには0.5.1の判断を使います。`Decision`、`Direction`、`/v1/decide` と `/v1/describe` は既存の契約で受け取れます。
 

@@ -72,7 +72,7 @@ class Direction:
     confidence: float | None
     band: str | None = None
     samples: int = 0
-    model_version: str = "0.5.1"
+    model_version: str = "0.6.0"
 
 
 def confidence_band(candidate):

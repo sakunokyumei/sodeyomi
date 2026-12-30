@@ -1,4 +1,4 @@
-# SodeYomi 0.5.1 — model card
+# SodeYomi 0.6.0 — model card
 
 ## Audience forecast (unchanged since 0.4.1)
 
@@ -54,7 +54,7 @@ Reproduce with `python training/train.py --check`, `python training/slates.py --
 
 The shipped coefficients are unchanged. A transport interruption clears the traffic history and cancels the active feedback window. The technical-report bonus fades linearly between 12 and 30 seconds. Reply metadata reports band and validation sample count alongside the package version. Medium, strong and priority bands have 12, 7 and 5 examples respectively. These small synthetic samples do not establish reliability on live streams. Personal training invalidates the calibration table when coefficients change. The forecast trainer verifies shard digests and split counts before fitting.
 
-## Opt-in dialogue policy (development branch)
+## Opt-in dialogue policy in 0.6.0
 
 `State(contextual=True)` or `Profile(contextual=True)` enables an ordinary-reply ranker that uses the legacy utility and cues from the current topic, latest spoken turn, Japanese question forms, rhetorical forms and backchannels. An authorized host can supply the addressee and a cosine against the latest turn. The runtime keeps the inputs within the snapshot and returns weighted contributions through `describe`. The host's turn constraints and the priority tiers for technical reports, support and choices run before ordinary selection.
 
