@@ -195,3 +195,16 @@ class Updates(unittest.TestCase):
             finally:
                 server.shutdown()
                 worker.join()
+
+    def test_overload_reads_request_before_reply(self):
+        from unittest.mock import Mock
+        from sodeyomi.server import LocalServer, Handler
+        request = Mock()
+        request.recv.side_effect = [b"GET / HTTP/1.0\r\n\r\n", b""]
+        with LocalServer(("127.0.0.1", 0), Handler) as server:
+            for _ in range(8):
+                self.assertTrue(server.slots.acquire(blocking=False))
+            server.process_request(request, ("127.0.0.1", 1))
+        traffic = [name for name, _, _ in request.method_calls if name in ("recv", "sendall")]
+        self.assertEqual(traffic[:2], ["recv", "sendall"])
+        request.sendall.assert_called_once_with(b"HTTP/1.0 503 Busy\r\nContent-Length: 0\r\n\r\n")

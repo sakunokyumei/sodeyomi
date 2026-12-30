@@ -21,13 +21,20 @@ class LocalServer(ThreadingHTTPServer):
     def process_request(self, request, client_address):
         if not self.slots.acquire(blocking=False):
             try:
-                request.sendall(b"HTTP/1.0 503 Busy\r\nContent-Length: 0\r\n\r\n")
-                # Draining queued bytes avoids a reset masking the 503 on Windows.
-                request.shutdown(socket.SHUT_WR)
+                # An accepted socket can arrive before the client has written its request.
+                # Read once before half-closing so Winsock delivers the 503 to that client.
                 deadline = monotonic() + 0.05
-                request.settimeout(0.01)
-                while monotonic() < deadline and request.recv(16384):
+                request.settimeout(0.05)
+                try:
+                    request.recv(16384)
+                except TimeoutError:
                     pass
+                request.sendall(b"HTTP/1.0 503 Busy\r\nContent-Length: 0\r\n\r\n")
+                request.shutdown(socket.SHUT_WR)
+                while (remaining := deadline - monotonic()) > 0:
+                    request.settimeout(remaining)
+                    if not request.recv(16384):
+                        break
             except OSError:
                 pass
             finally:
