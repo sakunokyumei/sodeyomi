@@ -1,4 +1,4 @@
-# SodeYomi 0.5.1 — model card
+# SodeYomi 0.6.0 — model card
 
 ## Audience forecast (unchanged since 0.4.1)
 
@@ -53,3 +53,11 @@ Reproduce with `python training/train.py --check`, `python training/slates.py --
 ## 0.5.1 runtime notes
 
 The shipped coefficients are unchanged. A transport interruption clears the traffic history and cancels the active feedback window. The technical-report bonus fades linearly between 12 and 30 seconds. Reply metadata reports band and validation sample count alongside the package version. Medium, strong and priority bands have 12, 7 and 5 examples respectively. These small synthetic samples do not establish reliability on live streams. Personal training invalidates the calibration table when coefficients change. The forecast trainer verifies shard digests and split counts before fitting.
+
+## Opt-in dialogue policy in 0.6.0
+
+`State(contextual=True)` or `Profile(contextual=True)` enables an ordinary-reply ranker that uses the legacy utility and cues from the current topic, latest spoken turn, Japanese question forms, rhetorical forms and backchannels. An authorized host can supply the addressee and a cosine against the latest turn. The runtime keeps the inputs within the snapshot and returns weighted contributions through `describe`. The host's turn constraints and the priority tiers for technical reports, support and choices run before ordinary selection.
+
+The 108 snapshots in `training/dialogue` are original synthetic scenes with frozen labels. Streams, exact normalized topic names and source scripts do not cross splits. One author wrote the scenes and assigned the semantic cosine fixtures. The legacy 219 comparison pairs supply the fixed baseline utility. The new fit uses 40 pairs from 25 discretionary training snapshots, including the utility-zero wait option. Its separation, wait and reply thresholds come from the 28 validation snapshots. Threshold selection charges two errors for a wrong spoken action and one for a miss or a wait/review swap. The interaction experiment adds three products of input features. Validation selected the linear ranker.
+
+The held-out report measures reply, wait and review agreement separately. Its smoothed probabilities are estimates for the synthetic validation distribution. Contextual `Direction` returns no probability, and the existing replay calibration uses legacy replies only. Real audiences, host encoders and attribution quality require separate evaluation. The audience forecast remains a message-count input to pacing. See the [development benchmark](BENCHMARKS.md) and [host integration](GUIDE.md).

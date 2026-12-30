@@ -15,6 +15,16 @@ try {
   const plan = await describe({state:{fill:true, active:3},timing:{silence:4,since_reply:4}},port,integrationTimeout)
   assert.equal(plan.threshold,4)
   assert.equal(plan.decision.action,"crowd_question")
+  const contextualPacket = {profile:{contextual:true},
+    state:{topic:"留め具", continuing:true, utterances:["いま留め具を取り付けているよ。"]},
+    comments:[{text:"留め具はどこで買った？",addressee:"other"},
+              {text:"留め具は何で固定するの",addressee:"self",turn_similarity:0.9}],
+    screen:[{kind:"flash",age:0.1}]}
+  const contextual = await describe(contextualPacket,port,integrationTimeout)
+  assert.equal(contextual.decision.index,1)
+  assert.deepEqual(contextual.decision,await decide(contextualPacket,port,integrationTimeout))
+  assert.deepEqual(contextual.excluded,{0:"other_addressee"})
+  assert.equal(contextual.confidence,null)
   assert.equal((await fetch("http://127.0.0.1:"+port+"/")).status,200)
   assert.equal((await fetch("http://127.0.0.1:"+port+"/v1/describe",{
     method:"POST",headers:{Origin:"https://example.org"}})).status,403)

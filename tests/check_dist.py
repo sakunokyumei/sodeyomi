@@ -52,7 +52,9 @@ for dist in (wheel, sdist):
              "import sys;sys.path.insert(0,sys.argv[1]);import sodeyomi.server as s;"
              "assert s.files('sodeyomi').joinpath('demo.html').read_bytes();"
              "from sodeyomi.__main__ import main;main()", tmp],
-            input=b'{"timing":{"mic":true}}\n', cwd=tmp, check=True,
+            input=(b'{"timing":{"mic":true}}\n'
+                   b'{"state":{"contextual":true},"comments":[{"text":"hi?","addressee":"other"}]}\n'),
+            cwd=tmp, check=True,
             capture_output=True)
-        assert json.loads(result.stdout)["reason"] == "owner"
+        assert [json.loads(line)["reason"] for line in result.stdout.splitlines()] == ["owner", "empty"]
 print("Distribution checks passed")

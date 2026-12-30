@@ -54,6 +54,7 @@ class Prepared:
     tangent: bool
     key: str
     bait: bool
+    addressee: str = ""
 
 
 def prepare(comment: Comment, aliases: tuple[str, ...] = ()) -> Prepared:
@@ -88,7 +89,7 @@ class Preparer:
         if digits and _SKIP.fullmatch(text):
             return _prepare(comment, self.aliases, text)
         canonical = _NUMBER.sub(lambda m: "0" * len(m[0]), text) if digits else text
-        key = (canonical, comment.paid, comment.addressed, comment.member)
+        key = (canonical, comment.paid, comment.addressed, comment.member, comment.addressee)
         p = self._cache.get(key)
         if p is None:
             p = _prepare(comment, self.aliases, canonical)
@@ -103,7 +104,7 @@ class Preparer:
         terms = terms.union(d for d in digits if len(d) >= 2)
         return Prepared(p.paid, p.aliases, p.allowed, p.reaction, p.template, terms, p.question, p.game,
                         p.song, p.static, p.technical, p.reference, p.callback, p.joke, p.care,
-                        p.tangent, text if p.key else "", p.bait)
+                        p.tangent, text if p.key else "", p.bait, p.addressee)
 
 
 def _prepare(comment, aliases, text):
@@ -133,6 +134,7 @@ def _prepare(comment, aliases, text):
         values["joke"], values["care"], values["tangent"],
         text if values["question"] else "",
         ignored(replace(c, choice=False) if c.choice else c, state, text),
+        c.addressee,
     )
 
 
@@ -174,6 +176,8 @@ def shortlist_prepared(
                 answered and p.key and not p.technical and question_key(p.key) in answered)):
             continue
         tier = 4 if p.technical and age <= 12 else 3 if p.paid else 2 if choice else 1
+        if state.contextual and p.addressee == "other" and tier == 1:
+            continue
         score = p.static - (technical_decay(age) if p.technical else 0)
         if state.prefer_questions and p.question and age <= 25:
             score += CHAT["fresh_ask"]

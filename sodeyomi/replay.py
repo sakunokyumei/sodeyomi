@@ -8,7 +8,6 @@ from collections import Counter
 from pathlib import Path
 
 from .__main__ import dispatch
-from .director import confidence_band
 from .policy import KINDS
 
 
@@ -52,11 +51,10 @@ def evaluate(path, *, trace=False):
         counts["agree" if expected == actual else "review" if d.action == "review" else "disagree"] += 1
         if d.action == "reply":
             counts["replies"] += 1
-            candidate = next(r for r in plan.candidates if r.index == actual)
-            band = confidence_band(candidate)
-            pair = bands.setdefault(band, [0, 0])
-            pair[0] += int(expected == actual)
-            pair[1] += 1
+            if plan.band is not None:
+                pair = bands.setdefault(plan.band, [0, 0])
+                pair[0] += int(expected == actual)
+                pair[1] += 1
             if plan.confidence is not None:
                 counts["calibrated"] += 1
                 loss += (plan.confidence - int(expected == actual)) ** 2

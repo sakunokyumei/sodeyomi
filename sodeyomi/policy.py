@@ -20,6 +20,15 @@ class Comment:
     recent: bool = False  # This viewer already received a reply in the last 120s.
     member: bool = False
     similarity: float | None = None  # Optional document/document cosine.
+    addressee: str = ""  # Host evidence: "self", "other", or unknown (empty).
+    turn_similarity: float | None = None  # Cosine against the latest audible turn.
+
+    def __post_init__(self):
+        if self.addressee not in ("", "self", "other"):
+            raise ValueError("invalid addressee")
+        value = self.turn_similarity
+        if value is not None and (type(value) not in (int, float) or not -1 <= value <= 1):
+            raise ValueError("invalid turn_similarity")
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,6 +58,7 @@ class State:
     topic_turns: int = 0
     pace: float = 0.0  # short horizon expected messages/sec
     connected: bool = True
+    contextual: bool = False
 
     def __post_init__(self):
         for name in ("aliases", "previous", "related_terms", "utterances", "answered", "callbacks"):
@@ -170,10 +180,19 @@ def ignored(c, state, text):
         return False
     if _BAIT.search(text):
         return True
-    if state.answered and _QUESTION.search(text):
+    if state.answered and is_question(text, state):
         key = question_key(text)
         return bool(key and any(key == question_key(q) for q in state.answered[-16:]))
     return False
+
+
+def is_question(text, state):
+    if state.contextual:
+        from .dialogue import is_question as dialogue_question
+
+        return dialogue_question(text)
+    return bool(_QUESTION.search(text))
+
 
 _NEGATED = re.compile(r"小さくな|ミュート(?:じゃな|ではな|解除)|固まってい?な|止まったら|no sound issues|音(?:ズレ|ずれ)(?:は|が)?(?:してい?な|なし|ない)|(?:ハウリング|反響|二重)(?:は|が)?(?:じゃな|ではな|になってい?な|してい?な|なし|ない)|止まって(?:い)?な|割れて(?:い)?な|途切れて(?:い)?な|ずれて(?:い)?な|ズレて(?:い)?な|直った|治った|解決した|復旧した|戻った|聞こえるようにな")
 _HYPOTHETICAL = re.compile(r"したら|できたら|したい|すれば|受かったら|もしも|だったら|じゃない|ではない")
@@ -253,9 +272,9 @@ def _eligible(c: Comment, s: State, text: str) -> bool:
     return True
 
 
-def features(c: Comment, s: State, text: str, topic: set[str]) -> dict[str, float]:
+def features(c: Comment, s: State, text: str, topic: set[str], *, words=None) -> dict[str, float]:
     question = bool(_QUESTION.search(text))
-    terms = _terms(text) if topic or s.callbacks else set()
+    terms = words if words is not None else _terms(text) if topic or s.callbacks else set()
     relevant = bool(topic and not topic.isdisjoint(terms))
     reference = bool(s.continuing and topic and question and _REFERENCE.search(text))
     callback = bool(s.callbacks and _CALLBACK.search(text) and any(
@@ -338,7 +357,7 @@ def shortlist(comments: Sequence[Comment], state: State, *, viewers=None, keys=N
     if any(xs is not None and len(xs) != len(comments) for xs in (viewers, keys)):
         raise ValueError("parallel arrays must match comments")
     # Sample across the queue. A one-off preparation pass only pays off on repeated templates.
-    if len(comments) >= 32 and all(c.similarity is None for c in comments):
+    if not state.contextual and len(comments) >= 32 and all(c.similarity is None for c in comments):
         sample = {_TEMPLATE.sub("", normalize(comments[i * len(comments) // 16].text))
                   for i in range(16)}
     else:
@@ -385,6 +404,10 @@ def rank(comments: Sequence[Comment], state: State, *, _details=None, _last_seen
     if not state.connected or state.busy or state.segment in ("standby", "brb"):
         return []
     topic = topic_terms(state)
+    if state.contextual:
+        from . import dialogue
+
+        turn, shifted = dialogue.turn_terms(state)
     ranked = []
     for i, c in enumerate(comments):
         text = normalize(c.text)
@@ -394,9 +417,8 @@ def rank(comments: Sequence[Comment], state: State, *, _details=None, _last_seen
                                "reaction" if _SKIP.fullmatch(text) else
                                "filtered" if not _eligible(c, state, text) else "ignore")
             continue
-        f = features(c, state, text, topic)
-        if _details is not None:
-            _details[i] = f
+        words = _terms(text) if state.contextual and turn else None
+        f = features(c, state, text, topic, words=words)
         if f["technical"]:
             f["technical"] = 1 - technical_decay(c.age) / CHAT["technical"]
         if c.paid:
@@ -413,6 +435,19 @@ def rank(comments: Sequence[Comment], state: State, *, _details=None, _last_seen
         score = _utility(f, CHAT) + style_bonus(f, state)
         if f["technical"] and c.age <= 12:
             tier, reason = 4, "technical"
+        if state.contextual and tier < 2:
+            if c.addressee == "other":
+                if _details is not None:
+                    _details[i] = "other_addressee"
+                continue
+            f = dialogue.evidence(c, state, text, f, score, turn, shifted, words)
+            score = dialogue.speech_limit(f, sum(value for _, value in dialogue.weighted(f)))
+            if f["unresolved"]:
+                reason = "missing_referent"
+            elif f["turn_similarity"] > 0 or f["turn_match"]:
+                reason = "turn_context"
+        if _details is not None:
+            _details[i] = f
         ranked.append(Candidate(i, tier, round(score, 6), reason))
     # FIFO for support. On a tie prefer the fresher comment, then input order.
     ranked.sort(key=lambda r: (max(1, r.tier), comments[r.index].age if r.tier == 3 else r.score,
@@ -432,6 +467,10 @@ def choose(ranked: Sequence[Candidate], state: State) -> Decision:
     top = ranked[0]
     if top.tier >= 2:
         return Decision("reply", top.reason, top.index)
+    if state.contextual:
+        from . import dialogue
+
+        return dialogue.choose(ranked, state)
     gap = top.score - max(0.0, ranked[1].score if len(ranked) > 1 else 0.0)
     if top.score < -1.0 or (state.continuing and top.score <= 0 and state.quality != "careful"
                             and top.reason in ("conversation", "question")):

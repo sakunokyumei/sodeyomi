@@ -1,4 +1,4 @@
-# SodeYomi 0.5.1　配信への組み込み
+# SodeYomi 0.6.0　配信への組み込み
 
 ## 最初に試す
 
@@ -113,3 +113,30 @@ python training/slates.py --training-log /private/approved.jsonl --validation /p
 - `expected` は待機時に null、返信時に整数、その他は行動名です。期待値が review で実際も review なら一致、それ以外で実際が review なら保留です。配信のリプレイはゲーム入力を扱いません。
 - JSON Linesで長すぎる行は読み飛ばし、次の行から再開します。HTTPは同時8接続までで混雑時は503です。ホストは最新の入力から再判断します。
 - Unity例は配信ごとに `new SodeYomiClient.Channel()` を作り、`StartCoroutine(channel.Decide(json, count, stillAllowed, complete))` を呼びます。停止時は `channel.Cancel()`。Unreal例は `RequestSodeYomi(snapshot, current, count, stillAllowed, complete)`。current は要求世代とホストの生存を確認し、count は行動に対応する現在の配列長を返します。stillAllowed では既知の行動、元の投稿や手の同一性、発話可否、期限、権限を再検査してください。古い要求の通知は破棄します。これらのサンプルの呼び出し形式は旧版から変わりました。
+
+## 0.6.0 の文脈判断
+
+配信セッションなら `Profile(contextual=True)`、スナップショット単位なら `State(contextual=True)` で有効にします。JSON Lines と HTTP では `profile.contextual` または `state.contextual` を `true` にします。既定値は `false` で、従来の呼び出しには0.5.1の判断を使います。`Decision`、`Direction`、`/v1/decide` と `/v1/describe` は既存の契約で受け取れます。
+
+```python
+from sodeyomi import Comment, Profile, Session, State, Timing
+
+session = Session(Profile(contextual=True))
+comments = [
+    Comment("留め具はどこで買った？", addressee="other"),
+    Comment("留め具を何で固定するの", addressee="self", turn_similarity=0.9),
+]
+plan = session.propose(
+    10.0,
+    State(topic="繕い物", continuing=True, utterances=("いま留め具を取り付けているよ。",)),
+    Timing(), comments, viewers=(0, 1), explain=True,
+)
+```
+
+1. `utterances` にはその話題で実際に再生済みの発話を古い順に渡します。`Session` の履歴を使う場合は、採用時に `commit`、音声終了時に `playback_ended` を呼びます。話題や発話を差し替えたら類似度も更新します。
+2. `addressee` はホストが確認した宛先です。演者宛てが `self`、共演者・別の視聴者宛てが `other`、不明は省略または空文字です。通常投稿の `other` は候補外にします。新しい障害報告、支援、期限内の二択は既存の優先枠で扱います。`addressed` と `aliases` も引き続き使えます。
+3. `similarity` には話題との類似度、`turn_similarity` には `utterances` の最後の発話とのコサイン類似度を −1〜1 で渡します。ホストの既存エンコーダーを使い、判断に必要な値だけ渡せます。発話が不明、話題が切り替わった、または同じエンコーダーで比較できないときは省略します。表現の尺度はエンコーダーによって変わるため、実環境で別途評価してください。
+4. 権限・削除・期限・再生状態はホストの実行直前に再確認します。`review`・`wait`・`preview` は発話を予約しません。画面では危険指定のない `flash` を見送り、`danger`、`hp_decreased`、`score_increased` は既存の鮮度と順序を使います。観客への相づちは `Session` に `viewers` を渡すと、同系統の反応を確認できた異なる視聴者3人が条件です。HTTP と JSON Lines のスナップショットはホストで重複を取り除きます。
+5. `contributions` に通常候補の文脈特徴と根拠不足による減点 `grounding` が出ます。`confidence` と `band` は `null`、`samples` は `0` です。候補が多い場合は `shortlist` に文脈を渡せます。`shortlist_prepared` は宛先を考慮する語彙ベースの一次選別なので、直前発話や埋め込みで救える候補を残すように件数を調整し、最後に `tick` または `Session.propose` を呼びます。宛先を更新した投稿は再準備します。
+
+試験導入はチャンネル単位で切り替え、見逃し、誤割り込み、保留を確認できる場面から始められます。合成セットでの比較と再実行手順は、開発ベンチマークにあります。[ベンチマーク](BENCHMARKS.md)

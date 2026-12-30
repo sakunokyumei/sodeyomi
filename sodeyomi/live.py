@@ -103,13 +103,15 @@ def priority(state: State, timing: Timing) -> Decision | None:
     return None
 
 
-def screen_reaction(events: Sequence[ScreenEvent]) -> Decision:
+def screen_reaction(events: Sequence[ScreenEvent], *, _allow_flash=True) -> Decision:
     """One reaction per frame. Damage beats score, transient background motion is ignored."""
     priority_order = {"danger": 5, "hp_decreased": 4, "score_increased": 3, "flash": 2}
     best = -1
     decision = Decision("wait", "no_highlight")
     for i, event in enumerate(events):
         if not 0 <= event.age <= 1.5 or event.kind not in priority_order:
+            continue
+        if event.kind == "flash" and not event.danger and not _allow_flash:
             continue
         score = priority_order[event.kind] + (5 if event.danger else 0)
         if score <= best:
@@ -122,7 +124,7 @@ def screen_reaction(events: Sequence[ScreenEvent]) -> Decision:
 
 
 def tick(state: State, timing: Timing, comments: Sequence[Comment] = (),
-         screen: Sequence[ScreenEvent] = (), *, _ranked=None, _new_wave=False) -> Decision:
+         screen: Sequence[ScreenEvent] = (), *, _ranked=None, _new_wave=False, _viewers=()) -> Decision:
     """One host snapshot in, at most one proposed action out."""
     forced = priority(state, timing)
     if forced:
@@ -138,7 +140,7 @@ def tick(state: State, timing: Timing, comments: Sequence[Comment] = (),
                 return alert
     fill = state.fill and not timing.polling and timing.silence >= silence_limit(state, timing)
     if timing.since_reply >= timing.reply_gap:
-        reaction = screen_reaction(screen)
+        reaction = screen_reaction(screen, _allow_flash=not state.contextual)
         if reaction.action == "react":
             return reaction
     elif not fill:
@@ -148,9 +150,9 @@ def tick(state: State, timing: Timing, comments: Sequence[Comment] = (),
         return Decision("wait", "interval")
     if decision.action != "reply" and timing.since_reply >= timing.reply_gap and not timing.polling:
         from .director import crowd
-        if (_new_wave or state.previous[-1:] != ("vibe_react",)) and crowd(comments, state):
+        if (_new_wave or state.previous[-1:] != ("vibe_react",)) and crowd(comments, state, _viewers):
             return Decision("vibe_react", "crowd", emotion="happy", motion="nod")
-    if fill and decision.reason == "uncertain" and state.quality != "careful":
+    if fill and decision.reason == "uncertain" and state.quality != "careful" and not state.contextual:
         from .policy import filler
         return filler(state)
     return decision

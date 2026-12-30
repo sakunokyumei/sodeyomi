@@ -9,7 +9,7 @@ from hashlib import sha256
 
 from .audience import Audience
 from .live import tick
-from .policy import KINDS, Decision, State, question_key, normalize, rank, _report, _QUESTION
+from .policy import KINDS, Decision, State, is_question, question_key, normalize, rank, _report
 
 
 @dataclass(frozen=True, slots=True)
@@ -21,6 +21,7 @@ class Profile:
 
     personality: str = "balanced"
     quality: str = "balanced"
+    contextual: bool = False
 
     def apply(self, state: State) -> State:
         return replace(
@@ -31,6 +32,7 @@ class Profile:
             prefer_questions=self.prefer_questions or state.prefer_questions,
             aliases=state.aliases or self.aliases,
             related_terms=state.related_terms or self.related_terms,
+            contextual=self.contextual or state.contextual,
         )
 
 
@@ -144,7 +146,7 @@ class Session:
             text = normalize(c.text)
             if _report(text):
                 return (sha256(text.encode("utf8")).digest(), round(now - c.age, 2)) in alerts
-            return (answered and not c.paid and not (c.choice and c.age <= 35) and _QUESTION.search(text)
+            return (answered and not c.paid and not (c.choice and c.age <= 35) and is_question(text, state)
                     and sha256(question_key(text).encode("utf8")).digest() in answered)
 
         if answered or alerts:
@@ -156,7 +158,7 @@ class Session:
                        and not timing.mic and not state.busy):
             last = [recent.get(k, -math.inf) for k in viewers] if viewers else None
             ranked = rank(comments, replace(state, busy=False), _details=details, _last_seen=last)
-        result = tick(state, timing, comments, screen, _new_wave=wave, _ranked=ranked)
+        result = tick(state, timing, comments, screen, _new_wave=wave, _ranked=ranked, _viewers=viewers)
         if result.action in KINDS and result.reason == "silence":
             from .policy import filler
 
@@ -172,7 +174,7 @@ class Session:
         if explain:
             from .director import describe
 
-            return describe(state, timing, comments, screen, result=result, _scored=(ranked, details))
+            return describe(state, timing, comments, screen, result=result, _scored=(ranked, details), _viewers=viewers)
         return result
 
     def commit(self, decision: Decision, now: float):

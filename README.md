@@ -2,15 +2,15 @@
 
 **日本語のAI VTuber向けに、配信中の次の行動を選ぶPythonライブラリです。** どのコメントに返すか、今は話すか待つか、どのゲーム行動を選ぶかを判断します。コメントの順位、無音時の進行、ゲームの行動候補をそれぞれ学習した線形モデルで採点します。発話の順番、入力の有効期限、実行可能な行動はホストが管理します。
 
-Python 3.11以上。推論は標準ライブラリだけで動きます。ネットワーク接続、視聴者ID、チャットの保存、GPUは不要です。コードと本プロジェクトで学習した重みは[MITライセンス](https://github.com/sakunokyumei/sodeyomi/blob/v0.5.1/LICENSE)です。予測モデルの学習データの出典とライセンスは[モデルカード](https://github.com/sakunokyumei/sodeyomi/blob/v0.5.1/MODEL.md)に記載しています。
+Python 3.11以上。推論は標準ライブラリだけで動きます。ネットワーク接続、視聴者ID、チャットの保存、GPUは不要です。コードと本プロジェクトで学習した重みは[MITライセンス](https://github.com/sakunokyumei/sodeyomi/blob/v0.6.0/LICENSE)です。予測モデルの学習データの出典とライセンスは[モデルカード](https://github.com/sakunokyumei/sodeyomi/blob/v0.6.0/MODEL.md)に記載しています。
 
-## 0.5.1 を試す
+## 0.6.0 を試す
 
-`python -m pip install -U sodeyomi==0.5.1` の後に `python -m sodeyomi.server` を実行し、[ローカルデモ](http://127.0.0.1:8766/) を開いてください。発話中は待つ、話題に合うコメントを拾う、沈黙をつなぐ、の3場面を試せます。
+`python -m pip install -U sodeyomi==0.6.0` の後に `python -m sodeyomi.server` を実行し、[ローカルデモ](http://127.0.0.1:8766/) を開いてください。発話中は待つ、話題に合うコメントを拾う、沈黙をつなぐ、の3場面を試せます。
 
-0.5.1では、音声・映像の障害報告と復旧の判定を改善し、チャット切断中の無音進行を停止します。Unity・Unreal向けの接続例は呼び出し方が変わりました。通常の雑談は音声終了から4秒が目安です。以前の動作に近づけるには `Timing(dead_air=18)` を指定します。音声・画面の新しい障害報告は通常コメントや支援より先に拾います。再生中の判断には `Timing(playing=True)` を渡してください。
+0.6.0では、直前の発話と投稿の宛先を使って通常の返信や保留を判断する文脈モードを追加しました。`Profile(contextual=True)` または `State(contextual=True)` で有効にできます。ホストが投稿の宛先を確認できる場合は `Comment.addressee` に、直前の発話とのコサイン類似度を算出できる場合は `Comment.turn_similarity` に渡せます。既定は0.5.1の判断方式です。
 
-[組み込みガイドと変更点](https://github.com/sakunokyumei/sodeyomi/blob/v0.5.1/GUIDE.md) ・ [リリース別ベンチマーク](https://github.com/sakunokyumei/sodeyomi/blob/v0.5.1/BENCHMARKS.md)
+[組み込みガイドと変更点](https://github.com/sakunokyumei/sodeyomi/blob/v0.6.0/GUIDE.md) ・ [リリース別ベンチマーク](https://github.com/sakunokyumei/sodeyomi/blob/v0.6.0/BENCHMARKS.md)
 
 ### 最小例
 
@@ -33,7 +33,7 @@ pip install sodeyomi
 
 ## 配信速度の予測と視聴者反応
 
-[モデルカード・データ帰属・再現方法](https://github.com/sakunokyumei/sodeyomi/blob/v0.5.1/MODEL.md) に時系列Transformerの構成、比較結果、制約を記載しました。推論は標準ライブラリだけで動きます。長期予測には過去60分が必要です。短期の投稿ペースは開始直後から推定します。
+[モデルカード・データ帰属・再現方法](https://github.com/sakunokyumei/sodeyomi/blob/v0.6.0/MODEL.md) に時系列Transformerの構成、比較結果、制約を記載しました。推論は標準ライブラリだけで動きます。長期予測には過去60分が必要です。短期の投稿ペースは開始直後から推定します。
 
 ```python
 from sodeyomi import Audience, State, filler
@@ -67,7 +67,7 @@ build.clear()
 | Pythonで単発判断 | tick、play、shortlist |
 | 配信ごとの履歴と好み | Session、Profile |
 | 子プロセス | python -m sodeyomi、node demo.mjs |
-| 別プロセスからHTTP | sodeyomi-serve、[TypeScript SDK](https://github.com/sakunokyumei/sodeyomi/blob/v0.5.1/sdk/index.ts) |
+| 別プロセスからHTTP | sodeyomi-serve、[TypeScript SDK](https://github.com/sakunokyumei/sodeyomi/blob/v0.6.0/sdk/index.ts) |
 
 ### 配信単位の記憶
 
@@ -102,7 +102,7 @@ console.log(result.action) // wait
 
 ### 評価と再学習
 
-`python benchmarks/replay.py` は合成コメント30、300、512件から4件を抽出する速度と指定した話題の候補残存率を測ります。最終回答の品質は測りません。[Colab用ノートブック](https://github.com/sakunokyumei/sodeyomi/blob/v0.5.1/notebooks/train.ipynb) は配布用ソースZIPから重みを再現します。学習用の原稿は training/preferences.txt と training/context.txt、評価セットは training/check.jsonl です。
+`python benchmarks/replay.py` は合成コメント30、300、512件から4件を抽出する速度と指定した話題の候補残存率を測ります。最終回答の品質は測りません。[Colab用ノートブック](https://github.com/sakunokyumei/sodeyomi/blob/v0.6.0/notebooks/train.ipynb) は配布用ソースZIPから重みを再現します。学習用の原稿は training/preferences.txt と training/context.txt、評価セットは training/check.jsonl です。文脈モードの合成テストは `python training/dialogue_fit.py --check --evaluate` で再実行できます。
 
 ## 使い方
 
@@ -165,7 +165,7 @@ index は入力配列上の0始まりの位置です。reason は理由のコー
 
 ## リリース
 
-`pyproject.toml` のバージョンを更新し、`main` に入ったコミットに同じバージョンのタグ（例 `v0.5.1`）を付けます。そのタグでGitHubの正式リリースを公開すると、[公開ワークフロー](https://github.com/sakunokyumei/sodeyomi/actions/workflows/publish-pypi.yml)が同じバージョンをPyPIにも公開します。wheelとソース配布物を添付済みの場合はそれらを検証して使い、未添付の場合はタグのソースからビルドします。
+`pyproject.toml` のバージョンを更新し、`main` に入ったコミットに同じバージョンのタグ（例 `v0.6.0`）を付けます。そのタグでGitHubの正式リリースを公開すると、[公開ワークフロー](https://github.com/sakunokyumei/sodeyomi/actions/workflows/publish-pypi.yml)が同じバージョンをPyPIにも公開します。wheelとソース配布物を添付済みの場合はそれらを検証して使い、未添付の場合はタグのソースからビルドします。
 
 ## 再現・再学習
 
