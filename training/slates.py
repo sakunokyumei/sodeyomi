@@ -21,6 +21,9 @@ def import_slates(path, output):
         packet, winner = row["packet"], row["expected"]
         comments = packet.get("comments", [])
         state = Profile(**packet.get("profile", {})).apply(State(**packet.get("state", {})))
+        if state.contextual:
+            skipped["contextual_policy"] += 1
+            continue
         timing = Timing(**packet.get("timing", {}))
         posts = [Comment(**c) for c in comments]
         ranked = rank(posts, state)

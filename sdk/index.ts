@@ -1,4 +1,4 @@
-export type Profile = {personality?: "balanced"|"comic"|"dry"|"gentle", quality?: "balanced"|"fast"|"careful", aliases?: string[], related_terms?: string[], playful?: boolean, prefer_questions?: boolean}
+export type Profile = {personality?: "balanced"|"comic"|"dry"|"gentle", quality?: "balanced"|"fast"|"careful", aliases?: string[], related_terms?: string[], playful?: boolean, prefer_questions?: boolean, contextual?: boolean}
 export type State = Profile & {
   topic?: string, segment?: string, continuing?: boolean, busy?: boolean, overloaded?: boolean,
   fill?: boolean, planned?: boolean, active?: number, spike?: boolean, memory?: boolean,
@@ -13,7 +13,8 @@ export type Timing = {
 }
 export type Comment = {
   text: string, age?: number, paid?: boolean, choice?: boolean, addressed?: boolean,
-  recent?: boolean, member?: boolean, similarity?: number | null
+  recent?: boolean, member?: boolean, similarity?: number | null,
+  addressee?: ""|"self"|"other", turn_similarity?: number | null
 }
 export type Move = {value: number, risk: number, spectacle: number, repeated?: boolean}
 export type Packet = {

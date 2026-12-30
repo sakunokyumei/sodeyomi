@@ -15,6 +15,7 @@ from .policy import (
     Decision,
     State,
     _terms,
+    choose,
     normalize,
     rank,
     style_bonus,
@@ -24,17 +25,24 @@ _LAUGH = re.compile(r"^(?:[w草笑😂🤣]+|lol+|kekw|ᄏᄏ+|哈哈+)[!。]*$"
 _CLAP = re.compile(r"^(?:[8👏❤♥️]+|gg|ナイス|やった)[!。]*$")
 
 
-def crowd(comments, state):
+def crowd(comments, state, viewers=()):
     """At least three recent matching posts AND host evidence of an active crowd."""
     if state.active < 3 or not state.connected:
         return ()
     groups = [[], [], []]
+    distinct = state.contextual and len(viewers) > 0
+    seen = [set(), set(), set()] if distinct else None
     for i, c in enumerate(comments):
+        if state.contextual and c.addressee == "other":
+            continue
         if 0 <= c.age <= min(5, state.max_age) and not c.paid:
             text = normalize(c.text)
-            for bucket, pattern in zip(groups, (_LAUGH, _CLAP, _REACT)):
+            for kind, pattern in enumerate((_LAUGH, _CLAP, _REACT)):
                 if pattern.fullmatch(text):
-                    bucket.append(i)
+                    if not distinct or (viewers[i] is not None and viewers[i] not in seen[kind]):
+                        groups[kind].append(i)
+                        if distinct:
+                            seen[kind].add(viewers[i])
                     break
     group = max(groups, key=len)
     return tuple(group[:12]) if len(group) >= 3 else ()
@@ -93,7 +101,7 @@ def _group(rows, comments, top):
 _STATE, _TIMING = State(), Timing()
 
 
-def describe(state=_STATE, timing=_TIMING, comments=(), screen=(), *, result=None, _scored=None):
+def describe(state=_STATE, timing=_TIMING, comments=(), screen=(), *, result=None, _scored=None, _viewers=()):
     """Indices refer only to this snapshot. Re-evaluate before acting on a preview."""
     from .calibration import AGREEMENT, COUNTS
     band = None
@@ -104,26 +112,29 @@ def describe(state=_STATE, timing=_TIMING, comments=(), screen=(), *, result=Non
         ranked = rank(comments, visible, _details=details)
     else:
         ranked, details = _scored
-    d = result or tick(state, timing, comments, screen, _ranked=ranked)
+    d = result or tick(state, timing, comments, screen, _ranked=ranked, _viewers=_viewers)
     rows = ranked[: {"fast": 3, "balanced": 8, "careful": 32}[state.quality]]
     rejected = {i: reason for i, reason in details.items() if isinstance(reason, str)}
     parts = {}
     for row in rows:
         f = details[row.index]
+        if state.contextual and row.tier < 2:
+            from .dialogue import contributions
+
+            parts[row.index] = contributions(f)
+            continue
         parts[row.index] = {k: round(v * CHAT[k], 6) for k, v in f.items() if v}
         if bonus := style_bonus(f, state):
             parts[row.index]["style"] = bonus
-    preview = (
-        rows[0].index
-        if rows
-        and d.action == "wait"
-        and d.reason in ("busy", "playing", "generating", "owner", "partner", "interval")
-        and (rows[0].tier >= 2 or rows[0].score >= 0.8)
-        else None
-    )
+    preview = None
+    if rows and d.action == "wait" and d.reason in ("busy", "playing", "generating", "owner", "partner", "interval"):
+        if state.contextual:
+            preview = choose(ranked, visible).index
+        elif rows[0].tier >= 2 or rows[0].score >= 0.8:
+            preview = rows[0].index
     phase = pause_kind(state, timing)
     limit = silence_limit(state, timing)
-    wave = crowd(comments, state)
+    wave = crowd(comments, state, _viewers)
     hot = state.spike or state.pace >= 1 or bool(wave)
     group, confidence = (), None
     text = ""
@@ -131,15 +142,21 @@ def describe(state=_STATE, timing=_TIMING, comments=(), screen=(), *, result=Non
         text = normalize(comments[d.index].text)
         top = next(r for r in ranked if r.index == d.index)
         group = _group(rows, comments, top)
-        band = confidence_band(top)
-        confidence = AGREEMENT.get(band)
+        if not state.contextual:
+            band = confidence_band(top)
+            confidence = AGREEMENT.get(band)
     elif d.action == "vibe_react":
         group = wave
     quiet = d.action in ("wait", "review")
     serious = d.reason in ("technical", "care") or state.segment == "asmr"
+    sarcasm = bool(_IRONY.search(text))
+    if state.contextual and text:
+        from .dialogue import ironic
+
+        sarcasm = ironic(text)
     funny = (
         0
-        if serious
+        if serious or (state.contextual and sarcasm)
         else min(
             1.0,
             0.65 * bool(_JOKE.search(text))
@@ -153,7 +170,7 @@ def describe(state=_STATE, timing=_TIMING, comments=(), screen=(), *, result=Non
     )
     if quiet:
         stance = "watch"
-    elif serious or _IRONY.search(text):
+    elif serious or sarcasm:
         stance = "listen"
     elif d.action == "bit_or_philosophy" or (state.personality == "comic" and funny):
         stance = "boke"
